@@ -4,6 +4,7 @@ No writes to PLCs, OPC nodes, or MQTT command topics exist in this module.
 import argparse, asyncio, json, os, time
 from pathlib import Path
 import httpx
+from .runtime import active_url
 from .main import Sample, validate_sample
 
 def publish(sample):
@@ -15,7 +16,7 @@ def publish(sample):
     endpoint='integration/readings' if tagged else 'ingest'
     token=os.environ.get('VOLTERA_INGEST_TOKEN')
     if not token: raise RuntimeError('Set VOLTERA_INGEST_TOKEN in both API and collector environments')
-    response=httpx.post('http://127.0.0.1:8000/api/'+endpoint,json=[sample],headers={'X-Ingest-Token':token},timeout=10)
+    response=httpx.post(active_url()+'/api/'+endpoint,json=[sample],headers={'X-Ingest-Token':token},timeout=10)
     response.raise_for_status()
 
 def deliver(sample):

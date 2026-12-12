@@ -11,8 +11,11 @@ from CoolProp.CoolProp import PropsSI
 from .physics import Parameters, simulate, thermal_step
 from .diagnostics import Diagnostics
 from . import storage
+from .runtime import identity
+
 from .integration import router as integration_router, check_freshness, ASSETS
 
+VERSION = identity()
 parameters=Parameters()
 diagnostics=Diagnostics()
 state={'running':True,'fault':'none','snapshot':None,'ticks':0,'thermal_limit':False}
@@ -113,15 +116,25 @@ app=FastAPI(title='VOLTERA Research API',version='0.1.0',lifespan=lifespan,
     description='Illustrative PEM prototype. No physical control endpoints. All live dashboard data is simulated.')
 app.include_router(integration_router)
 
+def allowed_origin(scope):
+    origin=scope.headers.get('origin')
+    port=scope.url.port or 80
+    return origin is None or origin in {f'http://{host}:{p}' for host in ('localhost','127.0.0.1') for p in (port,5173)}
+
 @app.middleware('http')
 async def local_origin(request: Request, call_next):
-    origin=request.headers.get('origin')
-    if request.method not in ('GET','HEAD','OPTIONS') and origin and origin not in ('http://127.0.0.1:8000','http://localhost:8000','http://localhost:5173','http://127.0.0.1:5173'):
+    if request.method not in ('GET','HEAD','OPTIONS') and not allowed_origin(request):
         return Response('Origin not allowed',403)
-    return await call_next(request)
+    response=await call_next(request)
+    if request.url.path in ('/', '/api/version', '/api/status'):
+        response.headers['Cache-Control']='no-store'
+    return response
+
+@app.get('/api/version')
+def version(): return VERSION
 
 @app.get('/api/status')
-def status(): return {**state,'parameters':parameters.model_dump(),'external_samples':len(external)}
+def status(): return {**state,'build':VERSION['build'],'parameters':parameters.model_dump(),'external_samples':len(external)}
 
 @app.get('/api/history')
 def history(limit: int=300): return storage.history(max(1,min(limit,5000)))
@@ -251,12 +264,12 @@ def report():
 
 @app.websocket('/ws')
 async def stream(ws: WebSocket):
-    if ws.headers.get('origin') not in ('http://127.0.0.1:8000','http://localhost:8000','http://localhost:5173','http://127.0.0.1:5173',None):
+    if not allowed_origin(ws):
         await ws.close(code=1008); return
     await ws.accept()
     try:
         while True:
-            await ws.send_json({**state,'parameters':parameters.model_dump()}); await asyncio.sleep(2)
+            await ws.send_json(status()); await asyncio.sleep(2)
     except (WebSocketDisconnect,RuntimeError): pass
 
 DIST=Path(__file__).resolve().parents[1]/'frontend'/'dist'

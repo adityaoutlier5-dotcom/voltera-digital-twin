@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="theme-color" content="#08131d"/>
+  <title>VOLTERA · Hydrogen Intelligence</title>
+  <script type="module" crossorigin src="/assets/index-jGiG6aEG.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-CZxJOr-O.css">
+</head>
+<body>
+  <div id="root">
+    <div style="font-family:Segoe UI,sans-serif;background:#08131d;color:#dae6ed;min-height:100vh;padding:10vh 10vw;box-sizing:border-box">
+      <h1 style="color:#47dfb9;letter-spacing:4px">VOLTERA</h1>
+      <div id="startup-message">Loading the hydrogen research dashboard…</div>
+      <noscript>JavaScript must be enabled to run the dashboard.</noscript>
+    </div>
+  </div>
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('startup-message').innerHTML =
+        '<h2>Start VOLTERA through its local server</h2>' +
+        '<p>This source file cannot run the application directly.</p>' +
+        '<p>Double-click <strong>START_VOLTERA.bat</strong> in the extracted project folder.</p>' +
+        '<p>Use the browser tab the launcher opens. An old localhost bookmark may point to another copy.</p>';
+    }
+  </script>
+</body>
+</html>

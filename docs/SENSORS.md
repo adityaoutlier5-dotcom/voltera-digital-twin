@@ -4,12 +4,13 @@ The 3D view and Live Sensor Monitoring share a read-only panel. Selecting an ass
 
 ## Local check
 
-Start from the project directory with port 8000 free. The launcher reuses an existing server, so restart the server to change its environment. Use a unique random ASCII token of at least 24 characters from a password manager. Keep it local. The same credential can write readings and edit the registry.
+Start from the extracted project directory. The launcher reuses an existing server, so restart the server to change its environment. Use a unique random ASCII token of at least 24 characters from a password manager. Keep it local. The same credential can write readings and edit the registry.
 
 ~~~powershell
 $env:VOLTERA_INGEST_TOKEN = (Get-Credential -UserName local -Message "Enter bridge token as password").GetNetworkCredential().Password
 .\START_VOLTERA.bat
-$base = 'http://127.0.0.1:8000/api/integration'
+$port = (Get-Content -Raw server.local.json | ConvertFrom-Json).port
+$base = "http://127.0.0.1:$port/api/integration"
 $headers = @{'X-Ingest-Token' = $env:VOLTERA_INGEST_TOKEN}
 Invoke-RestMethod "$base/commissioning-check" -Method Post -Headers $headers
 ~~~

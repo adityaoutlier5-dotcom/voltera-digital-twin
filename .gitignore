@@ -1,6 +1,5 @@
 .venv/
 frontend/node_modules/
-frontend/dist/
 frontend/*.tsbuildinfo
 __pycache__/
 .pytest_cache/

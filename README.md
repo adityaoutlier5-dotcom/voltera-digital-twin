@@ -4,36 +4,28 @@ Bridging Physical Hydrogen Systems with Digital Intelligence.
 
 A local research prototype with an illustrative PEM hydrogen plant, Python simulation, React/Three.js dashboard, simulated streaming telemetry, CoolProp workbench, and demonstration diagnostics. No RVCE plant measurements or geometry are included. This is not a plant-validated model or safety system.
 
-## Start on this computer
+## Windows quick start
 
-Double-click **START_VOLTERA.bat** in this folder. It starts a hidden local server and opens **http://127.0.0.1:8000** in your default browser. Startup errors appear in the launcher or `server-error.log`.
+1. Install **64-bit Python 3.12** with the Python launcher. Use a WebGL-capable browser.
+2. [Download the latest main ZIP](https://github.com/adityaoutlier5-dotcom/voltera-digital-twin/archive/refs/heads/main.zip) and choose **Extract All** into a new writable folder.
+3. Double-click **START_VOLTERA.bat** or **START.bat**. On first run the launcher creates a private Python environment and installs pinned packages. Keep the window open and allow a few minutes with internet access.
+4. Use the tab opened by the launcher. Open **3D Digital Twin** for **360° Tour**, or **Live Sensor Monitoring** for the sensor bridge. The sidebar shows the build ID.
 
-**Do not open `frontend/index.html` directly.** That is Vite's source entry, not a standalone application. Even the production build needs the Python server for its API and WebSocket connection.
+The ZIP includes the compiled dashboard. A normal start needs neither Node.js nor Git. The launcher checks the source and asset hashes before opening a tab. It prefers port 8000 and can use 8001 through 8019 when another copy is running. The exact URL and build appear in the launcher. The chosen port is also in `server.local.json`. Append `/docs` to the local origin for API documentation.
 
-API documentation: http://127.0.0.1:8000/docs
+### Updating an older copy
 
-## Install on another Windows computer
+Download and extract a fresh ZIP, or run `git pull --ff-only` in a clean checkout. Run the launcher from the updated folder. Close old browser tabs and avoid old localhost bookmarks or opening `frontend/index.html`. Copying just a batch file cannot update an older checkout. Each folder has separate simulation history, sensor configuration and optional local research data. The real sensor bridge starts locked. See [sensor setup](docs/SENSORS.md) and [optional experimental replay](docs/ALARMS.md).
 
-Requirements: Python 3.12, Node.js 22.12+ and npm; WebGL-capable browser. Install these separately with the machine owner's authorization. All project dependencies are local.
+If setup fails, read the console message or the matching `server-PORT.log`. Run `START_VOLTERA.bat -Check` from a terminal to prepare dependencies and verify files without launching the server.
 
-```powershell
-cd D:\project\voltera
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
-cd frontend
-npm ci
-npm run build
-cd ..
-.\START_VOLTERA.bat
-```
+### Development
 
-For an interactive server that stops with Ctrl+C:
+For changes to the UI, install Node.js 22.12+ and npm. Run `npm --prefix frontend ci` then `npm --prefix frontend run build` from the repository root. Commit the refreshed `frontend/dist` together with the source. The launcher also attempts a rebuild when it detects modified or missing frontend files. Run `npm run dev` in `frontend` with your development API on port 8000. For a foreground server after setup:
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
-
-For frontend development, run `npm run dev` in `frontend` while the Python server runs. Vite proxies API/WebSocket traffic to port 8000.
 
 ## 360° inspection
 

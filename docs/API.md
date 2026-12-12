@@ -1,9 +1,10 @@
 # Local API
 
-Base URL: `http://127.0.0.1:8000`. Interactive OpenAPI: `/docs`; machine schema: `/openapi.json`.
+Use the URL opened by the launcher. The selected port is stored in `server.local.json`. Open `/docs` for interactive documentation and `/openapi.json` for the schema.
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | /api/version | Local build ID and folder fingerprint |
 | GET | /api/status | Simulation state, current snapshot and parameters |
 | POST | /api/simulate | Calculate a scenario from Parameters; does not change live simulation |
 | PUT | /api/config | Update local simulation parameters |
