@@ -2,6 +2,7 @@
 
 No plant-control calls. Authenticated transport is not proof of calibration.
 """
+from . import alarms
 import json, math, os, secrets, sqlite3, time
 from pathlib import Path
 from typing import Literal
@@ -22,11 +23,19 @@ class Tag(BaseModel):
     sensor:Literal['temperature','pressure','flow','voltage','current','hydrogen_concentration','water_level','vibration','power']
     minimum:float
     maximum:float
+    monitored:bool=False
+    alarm_low:float|None=None
+    alarm_high:float|None=None
     stale_after_s:float=Field(15,ge=2,le=3600)
     @model_validator(mode='after')
     def domain(self):
         if self.asset_id not in ASSETS:raise ValueError('Unknown asset ID')
         if self.minimum>=self.maximum:raise ValueError('Minimum must be below maximum')
+        for threshold in (self.alarm_low,self.alarm_high):
+            if threshold is not None and not self.minimum<=threshold<=self.maximum:
+                raise ValueError('Alarm limits must fall inside the engineering range')
+        if self.alarm_low is not None and self.alarm_high is not None and self.alarm_low>=self.alarm_high:
+            raise ValueError('Low alarm must be below high alarm')
         return self
 
 class Reading(BaseModel):
@@ -53,6 +62,7 @@ def connection():
     if not con.execute('SELECT id FROM registry_state').fetchone():
         con.executemany('INSERT OR IGNORE INTO tags VALUES (?,?)',[(r['id'],json.dumps(r)) for r in seed_tags()])
         con.execute('INSERT OR IGNORE INTO registry_state VALUES (1)');con.commit()
+    alarms.prepare(con)
     return con
 
 def require_token(token):
@@ -86,6 +96,7 @@ def save_tags(rows:list[Tag],x_ingest_token:str|None=Header(None)):
                 raise HTTPException(409,'A tag with recorded readings cannot change sensor type or asset. Use a new tag ID.')
         con.execute('DELETE FROM tags')
         con.executemany('INSERT INTO tags VALUES (?,?)',[(r.id,json.dumps(r.model_dump())) for r in rows])
+        alarms.refresh(con)
     return {'saved':len(rows)}
 
 @router.post('/readings')
@@ -103,11 +114,12 @@ def ingest(rows:list[Reading],x_ingest_token:str|None=Header(None)):
             conversion=CONVERSIONS[tag['sensor']].get(reading.unit)
             if conversion is None:raise HTTPException(422,f'Unsupported unit for {reading.tag}; volumetric/mass-flow and gauge/absolute-pressure conversion require a reviewed upstream transform.')
             value=reading.value*conversion[0]+conversion[1]
-            if not math.isfinite(value) or not tag['minimum']<=value<=tag['maximum']:raise HTTPException(422,f'{reading.tag} outside configured engineering range')
+            if not math.isfinite(value) or (not tag.get('monitored') and not tag['minimum']<=value<=tag['maximum']):raise HTTPException(422,f'{reading.tag} outside configured engineering range')
             if not now-86400<=reading.timestamp<=now+5:raise HTTPException(422,f'{reading.tag} timestamp outside the accepted 24-hour window')
             if reading.timestamp<=latest.get(reading.tag,0):raise HTTPException(409,f'{reading.tag} duplicate or out-of-order sample')
             latest[reading.tag]=reading.timestamp
             payload={**reading.model_dump(),'value':value,'unit':UNITS[tag['sensor']],'raw_value':reading.value,'raw_unit':reading.unit,'received_at':now}
+            alarms.evaluate(con,tag,payload,now)
             pending.append((reading.tag,reading.timestamp,now,json.dumps(payload)))
         con.executemany('INSERT INTO readings(tag,timestamp,received_at,payload) VALUES (?,?,?,?)',pending)
         con.execute('DELETE FROM readings WHERE id <= (SELECT MAX(id)-100000 FROM readings)')
@@ -117,7 +129,9 @@ def ingest(rows:list[Reading],x_ingest_token:str|None=Header(None)):
 def snapshot(x_ingest_token:str|None=Header(None)):
     require_token(x_ingest_token); now=time.time(); channels=[]
     with connection() as con:
-        con.execute('BEGIN')
+        con.execute('BEGIN IMMEDIATE')
+        alarms.refresh(con,now)
+        events=alarms.events(con)
         for payload, in con.execute('SELECT payload FROM tags ORDER BY id'):
             tag=json.loads(payload)
             row=con.execute('SELECT payload FROM readings WHERE tag=? ORDER BY timestamp DESC LIMIT 1',(tag['id'],)).fetchone()
@@ -128,7 +142,7 @@ def snapshot(x_ingest_token:str|None=Header(None)):
             if sample and sample['origin']=='offline': quality='offline'
             usable=quality=='good'
             channels.append({**tag,'unit':UNITS[tag['sensor']],'quality':quality,'value':sample['value'] if usable else None,'last_value':sample['value'] if sample else None,'timestamp':sample['timestamp'] if sample else None,'age_s':age,'source':sample['source'] if sample else None,'origin':sample['origin'] if sample else None,'received_at':sample['received_at'] if sample else None})
-    return {'channels':channels,'checked_at':now,'provenance':'External readings: device identity and calibration are not independently verified. Commissioning samples are tests.','physical_control':False}
+    return {'events':events,'channels':channels,'checked_at':now,'provenance':'External readings: device identity and calibration are not independently verified. Commissioning samples are tests.','physical_control':False}
 
 @router.get('/history/{tag}')
 def history(tag:str,limit:int=120,x_ingest_token:str|None=Header(None)):
@@ -141,3 +155,40 @@ def commissioning_check(x_ingest_token:str|None=Header(None)):
     require_token(x_ingest_token)
     # A dry run never inserts synthetic data into the sensor historian.
     return {'ok':True,'authentication':'accepted','registry_tags':len(tags()),'storage':'available','hardware_tested':False,'notice':'Local API/database check only. No sensor was connected or reading inserted.'}
+
+
+@router.post('/events/{event_id}/ack')
+def acknowledge(event_id:int,x_ingest_token:str|None=Header(None)):
+    require_token(x_ingest_token)
+    with connection() as con:
+        changed=con.execute('UPDATE alarm_events SET acknowledged=COALESCE(acknowledged,?) WHERE id=?',(time.time(),event_id))
+        if not changed.rowcount: raise HTTPException(404,'Unknown event')
+    return {'acknowledged':event_id}
+
+def check_freshness():
+    if not DB.exists():return
+    with connection() as con:
+        con.execute('BEGIN IMMEDIATE')
+        alarms.refresh(con)
+
+class Limits(BaseModel):
+    model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
+    monitored:bool
+    alarm_low:float|None
+    alarm_high:float|None
+    stale_after_s:float=Field(ge=2,le=3600)
+
+@router.put('/tags/{tag_id}/limits')
+def update_limits(tag_id:str,limits:Limits,x_ingest_token:str|None=Header(None)):
+    require_token(x_ingest_token)
+    with connection() as con:
+        con.execute('BEGIN IMMEDIATE')
+        row=con.execute('SELECT payload FROM tags WHERE id=?',(tag_id,)).fetchone()
+        if not row:raise HTTPException(404,'Unknown tag')
+        try:
+            tag=Tag(**{**json.loads(row[0]),**limits.model_dump()})
+        except ValueError:
+            raise HTTPException(422,'Use limits within the instrument range and keep low below high.')
+        con.execute('UPDATE tags SET payload=? WHERE id=?',(tag.model_dump_json(),tag_id))
+        alarms.refresh(con)
+    return tag

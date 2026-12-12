@@ -86,3 +86,15 @@ def test_batch_zero_and_depletion(client):
     assert not main.state['running']
     assert client.post('/api/demo',json={'running':True}).status_code==409
     assert client.post('/api/batch',json={'parameters':{}}).json()['running']
+
+@pytest.mark.parametrize('fault,target',[('temperature','EL-101'),('production','GS-101'),('equipment','P-102')])
+def test_alarm_drill(client,fault,target):
+    assert client.post('/api/demo',json={'running':False,'fault':fault,'failed_asset':target}).status_code==200
+    snapshot=client.get('/api/status').json()['snapshot']
+    assert snapshot['alerts'][0]['asset']==target
+    client.post('/api/demo',json={'running':False,'fault':'none'})
+    assert not client.get('/api/status').json()['snapshot']['alerts']
+
+def test_production_threshold(client):
+    data=client.post('/api/batch',json={'parameters':{'current_a':450}}).json()
+    assert any(a['asset']=='GS-101' for a in data['snapshot']['alerts'])

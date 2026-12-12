@@ -1,3 +1,4 @@
+import logging
 import asyncio, contextlib, csv, io, json, math, os, secrets, time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,7 +11,7 @@ from CoolProp.CoolProp import PropsSI
 from .physics import Parameters, simulate, thermal_step
 from .diagnostics import Diagnostics
 from . import storage
-from .integration import router as integration_router
+from .integration import router as integration_router, check_freshness, ASSETS
 
 parameters=Parameters()
 diagnostics=Diagnostics()
@@ -65,6 +66,16 @@ def tick(advance=True):
     if fault=='compressor': alerts.append({'severity':'warning','asset':'C-101','message':'Synthetic vibration excursion: inspect compressor scenario.'})
     if fault=='leak': alerts.append({'severity':'critical','asset':'H2-101','message':'Synthetic H₂ detector excursion. Demonstration threshold exceeded.'})
     if values['temperature_c']>80: alerts.append({'severity':'warning','asset':'EL-101','message':'Simulated stack temperature above 80 °C.'})
+    if values['hydrogen_kg_h']>0.8:
+        alerts.append(dict(severity='critical',asset='GS-101',message='High simulated hydrogen output above demo setpoint 0.8 kg/h.'))
+    if fault=='temperature':
+        alerts.append(dict(severity='critical',asset='EL-101',message='High temperature test signal (82 C). Model is unchanged.'))
+    if fault=='production':
+        alerts.append(dict(severity='critical',asset='GS-101',message='High hydrogen flow test signal (0.9 kg/h). Model is unchanged.'))
+    if fault=='equipment':
+        alerts.append(dict(severity='critical',asset=state['failed_asset'],message='Injected equipment fault. Simulation test only.'))
+    for alert in alerts:
+        alert['code']=alert['asset']+'-'+alert['message'].split('.')[0]
     values['alerts']=alerts
     state['snapshot']=values
     session_history.append(values)
@@ -73,7 +84,16 @@ def tick(advance=True):
         alerts.append({'severity':'warning','asset':'EL-101','message':'Model temperature boundary reached. Adjust the scenario.'})
     if not batch['water_level_pct']:
         alerts.append({'severity':'warning','asset':'TK-101','message':'Simulated feedwater depleted. Start a new batch.'})
+    values['equipment_health']='attention' if alerts else 'nominal'
     storage.save(values)
+
+async def monitor():
+    while True:
+        try:
+            await asyncio.to_thread(check_freshness)
+        except Exception:
+            logging.exception("Sensor monitoring failed")
+        await asyncio.sleep(1)
 
 async def loop():
     while True:
@@ -82,8 +102,10 @@ async def loop():
 
 @asynccontextmanager
 async def lifespan(app):
-    tick(False); task=asyncio.create_task(loop())
+    tick(False); task=asyncio.create_task(loop()); watcher=asyncio.create_task(monitor())
     yield
+    watcher.cancel()
+    with contextlib.suppress(asyncio.CancelledError): await watcher
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError): await task
 
@@ -132,13 +154,25 @@ async def start_batch(body: BatchRequest):
 
 class Control(BaseModel):
     running: bool
-    fault: Literal['none','compressor','leak']='none'
+    fault: Literal['none','compressor','leak','equipment','temperature','production']='none'
+    failed_asset: str|None=None
 
 @app.post('/api/demo')
 async def demo(body: Control):
     if body.running and state.get('batch',{}).get('water_level_pct')==0:
         raise HTTPException(409,'Feedwater depleted. Start a new simulation batch.')
-    state.update(body.model_dump()); return {'running':state['running'],'fault':state['fault']}
+    if body.fault=='equipment' and body.failed_asset not in ASSETS:
+        raise HTTPException(422,'Select a known equipment ID')
+    changed=body.fault!=state['fault'] or body.failed_asset!=state.get('failed_asset')
+    state.update(body.model_dump())
+    if changed: tick(False)
+    return {'running':state['running'],'fault':state['fault']}
+
+@app.get('/api/reference')
+def reference():
+    path=Path(__file__).with_name('reference.local.json')
+    if not path.is_file():return {'tests':[]}
+    return FileResponse(path,headers={'Cache-Control':'no-store'})
 
 @app.get('/api/diagnostics')
 def ai(): return diagnostics.evaluate(state['snapshot'] or {},session_history)

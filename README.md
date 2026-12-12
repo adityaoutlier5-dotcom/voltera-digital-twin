@@ -65,6 +65,8 @@ Configuration/scenario edits are session-local; telemetry persists in `backend/v
 
 ## Documentation
 
+- [Alarm drills, sound, per-tag limits and local experimental replay](docs/ALARMS.md)
+
 - [Sensor setup, tagged SQLite history and commissioning test](docs/SENSORS.md)
 
 - [Scientific model](docs/SCIENTIFIC_MODEL.md)

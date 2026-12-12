@@ -61,3 +61,45 @@ def test_mapping(api):
     row = mapped_sample(dict(tag="TT-101",unit="K",scale=.01,origin="commissioning"),33315,"test")
     assert api.post(BASE+"/readings",json=[row]).status_code == 200
     assert stack(api)["value"] == pytest.approx(60)
+
+def configure_monitor(api, **updates):
+    settings=dict(monitored=True,alarm_low=35,alarm_high=70,stale_after_s=10)
+    return api.put(BASE+'/tags/TT-101/limits',json={**settings,**updates})
+
+def events(api):
+    return api.get(BASE+'/snapshot').json()['events']
+
+def test_short_spike_rearm_and_ack(api):
+    assert configure_monitor(api).status_code==200
+    assert events(api)[0]['reason']=='missing'
+    now=time.time()
+    batch=[sample(timestamp=now-4+i,value=v) for i,v in enumerate([350,351,333])]
+    assert api.post(BASE+'/readings',json=batch).status_code==200
+    spike=events(api)[0]
+    assert spike['reason']=='high' and spike['cleared'] and not spike['acknowledged']
+    assert len(events(api))==2
+    assert api.post(BASE+'/events/'+str(spike['id'])+'/ack').status_code==200
+    assert events(api)[0]['acknowledged']
+    assert api.post(BASE+'/readings',json=[sample(value=350)]).status_code==200
+    current=events(api)[0]
+    assert current['id']!=spike['id'] and not current['acknowledged']
+    assert api.post(BASE+'/events/'+str(current['id'])+'/ack').status_code==200
+    assert events(api)[0]['cleared'] is None
+
+def test_invalid_alarm_settings(api):
+    assert configure_monitor(api,alarm_low=85).status_code==422
+    assert configure_monitor(api,alarm_high=500).status_code==422
+    assert events(api)==[]
+
+@pytest.mark.parametrize('cause,kws',[('bad',{'quality':'bad'}),('range',{'value':401}),('offline',{'origin':'offline'}),('low',{'value':300}),('stale',{'timestamp':time.time()-50})])
+def test_data_quality_events(api,cause,kws):
+    configure_monitor(api)
+    assert api.post(BASE+'/readings',json=[sample(**kws)]).status_code==200
+    assert events(api)[0]['reason']==cause
+    assert configure_monitor(api,monitored=False).status_code==200
+    assert events(api)[0]['cleared']
+
+def test_spike_rollback(api):
+    configure_monitor(api)
+    assert api.post(BASE+'/readings',json=[sample(value=350),sample(tag='NOT-KNOWN')]).status_code==422
+    assert [e['reason'] for e in events(api)]==['missing']
