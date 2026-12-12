@@ -1,0 +1,30 @@
+.brand.brand-image {
+  display: block;
+  padding: 0;
+  margin: -10px -5px 20px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+}
+
+.brand-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+/* Keep the full supplied artwork visible when the navigation collapses. */
+@media (max-width: 950px) {
+  .brand.brand-image {
+    margin: 0 -5px 20px;
+    border-radius: 4px;
+  }
+}
+
+@media (max-height: 900px) and (min-width: 951px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+}

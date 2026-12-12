@@ -1,0 +1,17 @@
+.venv/
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+__pycache__/
+.pytest_cache/
+*.sqlite3
+*.log
+*.pid
+docs/upstream-audit/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
