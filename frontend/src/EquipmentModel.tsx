@@ -93,7 +93,7 @@ export default function EquipmentModel({alarming,frame,telemetry,asset,selected,
  const drive=asset.id==='P-102'?Math.abs(frame.cooling_kw):frame.hydrogen_kg_h*12;
  const speed=running?Math.min(14,drive):0;
  const small=['valve','meter','detector','vent'].includes(asset.type);
- return <group position={asset.pos} onClick={e=>{e.stopPropagation();onSelect(asset.id);}} onPointerOver={e=>{e.stopPropagation();document.body.style.cursor='pointer';}} onPointerOut={()=>document.body.style.cursor='auto'}>
+ return <group name={'equipment-'+asset.id} position={asset.pos} onClick={e=>{e.stopPropagation();onSelect(asset.id);}} onPointerOver={e=>{e.stopPropagation();document.body.style.cursor='pointer';}} onPointerOut={()=>document.body.style.cursor='auto'}>
  {bad&&<Beacon height={small?1.3:asset.type==='storage'?4.3:2.6}/>}
  {!small&&<Box pos={[0,.06,0]} size={asset.type==='stack'?[3,.12,2]:[1.9,.12,1.6]} color={active?'#3e4b4c':'#263e4b'}/>}
  {asset.type==='stack'&&<>

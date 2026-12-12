@@ -35,6 +35,12 @@ For an interactive server that stops with Ctrl+C:
 
 For frontend development, run `npm run dev` in `frontend` while the Python server runs. Vite proxies API/WebSocket traffic to port 8000.
 
+## 360° inspection
+
+Open **3D Digital Twin** and select **360° Tour**. The camera circles the plant independently of simulation playback. Drag to take manual control. Use the arrows for 45° turns, the speed button for 0.5×, 1× or 2×, and + or − to zoom. The angle readout wraps at 360°.
+
+For an individual part, select it and choose **Isolate → 360° Tour**. Use **Show plant** to return. **Fit view** recenters the camera. Fullscreen preserves the heading and relative zoom. Use **Plan view** in the upper toolbar for an overhead inspection.
+
 ## Features
 
 - Thirteen navigation views covering overview, 3D twin, sensors, simulation, laboratory, diagnostics, maintenance, energy, economics, safety, history, reports, and configuration.

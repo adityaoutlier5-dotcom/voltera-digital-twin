@@ -125,3 +125,17 @@
 .limit-editor input[type=checkbox]{width:18px;height:18px}
 @media(max-width:820px){.alarm-line{flex-wrap:wrap;gap:8px}.alarm-line>div{min-width:75%}.alarm-line button{font-size:11px}.header-right{gap:6px}.header-right .sound-switch{font-size:11px;padding:7px}.header-right .stream{display:none}}
 @media(max-width:540px){header .breadcrumb{display:none}.main header{justify-content:flex-end}}
+
+.enhanced-plant{container-type:inline-size}
+.enhanced-plant:fullscreen{height:100dvh!important;width:100vw;max-height:none;border:none;border-radius:0}
+.tour-controls{position:absolute;bottom:54px;left:16px;z-index:41;display:flex;align-items:center;gap:2px;padding:5px;background:#091a23ed;border:1px solid #38535e;border-radius:12px;box-shadow:0 6px 16px #0002}
+.tour-controls button{background:transparent;border:none;color:#b9cfda;padding:0 7px;min-height:32px;font-size:12px;justify-content:center;border-radius:7px}
+.tour-controls button:hover{color:white;background:#294352}
+.tour-controls button.tour-toggle{background:#b4e780;color:#10251c;min-width:98px;font-weight:700;padding:0 10px}
+.tour-controls .tour-toggle[aria-pressed=true]{color:#b4e780;background:#203d36}
+.tour-controls output{color:white;font:600 12px monospace;text-align:center;width:36px}
+.tour-controls button:nth-child(5){min-width:39px;border-right:1px solid #364952;border-radius:0}
+.enhanced-plant:fullscreen .tour-controls{bottom:62px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.enhanced-plant:fullscreen .tour-controls button{min-height:40px;padding:0 12px}
+@container(max-width:860px){.enhanced-plant:fullscreen .tour-controls{left:12px;transform:none}.enhanced-plant:fullscreen .tour-controls button{padding:0 6px}}
+@container(max-width:550px){.tour-controls,.enhanced-plant:fullscreen .tour-controls{left:50%;transform:translateX(-50%);bottom:36px;white-space:nowrap;max-width:100%;gap:0}.tour-controls button,.enhanced-plant:fullscreen .tour-controls button{padding:0 4px}.tour-controls button.tour-toggle{min-width:76px;font-size:10px;padding:0 5px}.enhanced-plant .scene-selection{bottom:87px;right:10px;padding:6px 9px}.scene-selection strong{margin:4px 0}.enhanced-plant .scene-title{display:none}.enhanced-plant .plant-top{justify-content:center}.enhanced-plant .sim-strip{top:61px;left:9px}.enhanced-plant .scene-alarm{bottom:155px}.enhanced-plant .plant-bottom>span{display:none}}
