@@ -1,0 +1,54 @@
+import pytest
+from fastapi.testclient import TestClient
+from backend import research, process, main
+from backend.physics import Parameters,simulate
+
+def test_energy_and_gas_inventory():
+    p=Parameters(stacks=3,demand_kg_h=.3,makeup_kg_h=3)
+    r=research.run(p,600)
+    assert abs(r['water_residual_kg'])<1e-9
+    assert abs(r['gas_residual_kg'])<1e-9
+    assert r['delivered_kg']==pytest.approx(.05)
+    assert r['tank_bar']>0
+    for h in research.annual(p,r)['profile']:
+        assert h['grid_kw']+h['pv_output_kw']+h['wind_output_kw']+h['battery_kw']-h['curtailed_kw']==pytest.approx(r['plant_kw'])
+        assert 0<=h['battery_kwh']<=p.battery_kwh+1e-9
+
+def test_effects():
+    assert research.run(Parameters(valve_pct=0))['hydrogen_kg_h']==0
+    assert research.run(Parameters(pump_pct=0))['hydrogen_kg_h']==0
+    volts={simulate(Parameters(technology=t))['cell_voltage_v'] for t in ('AWE','PEM','AEM')}
+    assert len(volts)==3
+    assert research.run(Parameters(cooling_pct=0),30)['temperature_c']>research.run(Parameters(),30)['temperature_c']
+    assert research.run(Parameters(storage_kg=.01),600)['feasible'] is False
+
+def test_pid_and_trip():
+    p=Parameters(control='power',target_kw=15)
+    assert abs(research.run(p,300)['plant_kw']-15)<1
+    u=process.initial(p)
+    r,_,_=process.step(p,research.batch(),u,'pump',None,2)
+    assert r['phase']=='tripped' and r['current_a']==0
+
+def test_sensor_delay_and_repeatability():
+    p=Parameters(delay_s=2)
+    s=research.run(p)
+    s.update(vibration_mm_s=1,hydrogen_concentration_pct=0)
+    mem={}
+    assert process.sample(p,s,mem,'sensor')[0]['quality']=='pending'
+    s['elapsed_s']=2
+    assert process.sample(p,s,mem,'sensor')[0]['reading'] is None
+    s['elapsed_s']=0
+    assert process.sample(p,s,{},'none')==process.sample(p,s,{},'none')
+
+@pytest.mark.parametrize('kind',['grid','random','optimization','compare','controller','validation','fleet','energy','technology'])
+def test_study_api(kind):
+    api=TestClient(main.app)
+    r=api.post('/api/research/study',json=dict(kind=kind,parameters={},axis2='temperature_c',seconds=20))
+    assert r.status_code==200,r.text
+    result=r.json()
+    if kind in ('grid','optimization','random'):
+        assert result['eligible']>0
+        assert result['best']['lcoh']==min(row['lcoh'] for row in result['rows'])
+        assert result==api.post('/api/research/study',json=dict(kind=kind,parameters={},axis2='temperature_c',seconds=20)).json()
+    if kind=='technology':assert len(result['rows'])==4
+    if kind=='validation':assert result['rows'][0]['delta_c']<.01

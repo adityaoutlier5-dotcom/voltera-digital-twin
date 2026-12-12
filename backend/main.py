@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from CoolProp.CoolProp import PropsSI
 from .physics import Parameters, simulate, thermal_step
 from .diagnostics import Diagnostics
-from . import storage
+from . import storage, process, research
 from .runtime import identity
 
 from .integration import router as integration_router, check_freshness, ASSETS
@@ -22,10 +22,7 @@ state={'running':True,'fault':'none','snapshot':None,'ticks':0,'thermal_limit':F
 external=[]
 session_history=[]
 
-def new_batch():
-    # Illustrative 100 kg vessel, 65 kg initial charge, no makeup or gas withdrawal.
-    return dict(elapsed_s=0., water_level_pct=65., hydrogen_total_kg=0.,
-                oxygen_total_kg=0., electricity_kwh=0.)
+new_batch=research.batch
 
 def tick(advance=True):
     global parameters
@@ -33,33 +30,30 @@ def tick(advance=True):
     speed=state.get('speed',1)
     if advance:
         state['ticks']+=1
-    load=parameters.current_a
-    if not state.get('scenario'):
-        load=min(500,load*(1+.015*math.sin(state['ticks']/25)))
-    p=parameters.model_copy(update={'current_a':load})
-    for _ in range(speed if advance else 0):
-        rates=simulate(p)
-        dt=2.
-        if rates['water_kg_h']>0:
-            dt=min(dt,batch['water_level_pct']*3600/rates['water_kg_h'])
-        next_t=thermal_step(p,dt)
-        if not 20<=next_t<=85:
+    fault=state['fault']
+    failed=state.get('failed_asset') if fault=='equipment' else None
+    unit=state.setdefault('_unit',process.initial(parameters))
+    p=parameters
+    if not state.get('scenario') and parameters.control=='manual':
+        p=p.model_copy(update={'current_a':min(500,p.current_a*(1+.015*math.sin(state['ticks']/25)))})
+    remaining=2*speed if advance else 0.
+    while True:
+        before=unit.copy()
+        try:
+            values,p,dt=process.step(p,batch,unit,fault,failed,min(p.dt_s,remaining))
+        except ArithmeticError:
+            unit.update(before)
             state.update(running=False,thermal_limit=True)
+            values,p,dt=process.step(p,batch,unit,fault,failed,0)
             break
-        batch['elapsed_s']+=dt
-        batch['water_level_pct']-=rates['water_kg_h']*dt/3600
-        for quantity, rate in [('hydrogen_total_kg','hydrogen_kg_h'),
-                               ('oxygen_total_kg','oxygen_kg_h'),('electricity_kwh','power_kw')]:
-            batch[quantity]+=rates[rate]*dt/3600
-        p=p.model_copy(update={'temperature_c':next_t})
-        if batch['water_level_pct']<1e-9:
-            batch['water_level_pct']=0.
+        remaining-=dt
+        if batch['water_level_pct']<1e-9 or unit['stored_kg']>=p.storage_kg-1e-10 and values['hydrogen_kg_h']>p.demand_kg_h:
+            if batch['water_level_pct']<1e-9:batch['water_level_pct']=0.
             state['running']=False
             break
+        if remaining<1e-8 or dt<=0:break
     parameters=parameters.model_copy(update={'temperature_c':p.temperature_c})
-    values=simulate(p)
-    values.update(**batch,speed=speed)
-    fault=state['fault']
+    values.update(**batch,speed=speed,parameters=parameters.model_dump(),run_id=state.setdefault('run_id',secrets.token_hex(6)))
     values.update(timestamp=time.time(),source='SIMULATED',mode='simulation',
         vibration_mm_s=5.2 if fault=='compressor' else 1.2+.08*math.sin(state['ticks']/8),
         hydrogen_concentration_pct=.8 if fault=='leak' else 0,
@@ -77,6 +71,13 @@ def tick(advance=True):
         alerts.append(dict(severity='critical',asset='GS-101',message='High hydrogen flow test signal (0.9 kg/h). Model is unchanged.'))
     if fault=='equipment':
         alerts.append(dict(severity='critical',asset=state['failed_asset'],message='Injected equipment fault. Simulation test only.'))
+    if fault in process.FAULTS:
+        alerts.append(dict(severity='critical',asset=process.FAULTS[fault],message='Training fault - '+fault))
+    if unit['phase']=='tripped':
+        alerts.append(dict(severity='critical',asset='EL-101',message='Simulated trip latched. Clear the cause and reset in Control Room.'))
+    if not state['running'] and values['available_kg']<1e-9:
+        alerts.append(dict(severity='warning',asset='H2-101',message='Storage batch full. Change demand or start a new batch.'))
+    values['sensors']=process.sample(parameters,values,state.setdefault('_measure',{}),fault)
     for alert in alerts:
         alert['code']=alert['asset']+'-'+alert['message'].split('.')[0]
     values['alerts']=alerts
@@ -115,6 +116,7 @@ async def lifespan(app):
 app=FastAPI(title='VOLTERA Research API',version='0.1.0',lifespan=lifespan,
     description='Illustrative PEM prototype. No physical control endpoints. All live dashboard data is simulated.')
 app.include_router(integration_router)
+app.include_router(research.router)
 
 def allowed_origin(scope):
     origin=scope.headers.get('origin')
@@ -134,7 +136,7 @@ async def local_origin(request: Request, call_next):
 def version(): return VERSION
 
 @app.get('/api/status')
-def status(): return {**state,'build':VERSION['build'],'parameters':parameters.model_dump(),'external_samples':len(external)}
+def status(): return {**{k:v for k,v in state.items() if not k.startswith('_')},'build':VERSION['build'],'parameters':parameters.model_dump(),'external_samples':len(external)}
 
 @app.get('/api/history')
 def history(limit: int=300): return storage.history(max(1,min(limit,5000)))
@@ -147,7 +149,13 @@ def simulation(p: Parameters):
 @app.put('/api/config')
 async def configure(p: Parameters):
     global parameters
-    simulation(p); parameters=p; state['thermal_limit']=False
+    simulation(p)
+    if state.get('_unit',{}).get('stored_kg',0)>p.storage_kg:
+        raise HTTPException(409,'Capacity below inventory. Start a new batch.')
+    parameters=p
+    state.update(thermal_limit=False,_measure={},scenario=True)
+    record_event('Parameters applied')
+    tick(False)
     return parameters.model_dump()
 
 class BatchRequest(BaseModel):
@@ -160,14 +168,14 @@ async def start_batch(body: BatchRequest):
     simulation(body.parameters)
     parameters=body.parameters
     session_history.clear()
-    state.update(batch=new_batch(),ticks=0,speed=body.speed,scenario=True,
+    state.update(_unit=process.initial(parameters),_measure={},run_id=secrets.token_hex(6),batch=new_batch(),ticks=0,speed=body.speed,scenario=True,
                  running=True,thermal_limit=False,fault='none')
     tick(False)
     return status()
 
 class Control(BaseModel):
     running: bool
-    fault: Literal['none','compressor','leak','equipment','temperature','production']='none'
+    fault: Literal['none','compressor','leak','equipment','temperature','production','pump','cooling','water','power','pressure','sensor','missing','saturation','communication','purity','degradation']='none'
     failed_asset: str|None=None
 
 @app.post('/api/demo')
@@ -178,8 +186,37 @@ async def demo(body: Control):
         raise HTTPException(422,'Select a known equipment ID')
     changed=body.fault!=state['fault'] or body.failed_asset!=state.get('failed_asset')
     state.update(body.model_dump())
-    if changed: tick(False)
+    if changed:
+        record_event('Fault - '+body.fault)
+        tick(False)
     return {'running':state['running'],'fault':state['fault']}
+
+class Operation(BaseModel):
+    action: Literal['start','stop','standby','trip','reset']
+
+def record_event(message):
+    events=state.setdefault('events',[])
+    events.append(dict(timestamp=time.time(),run=state.get('run_id'),message=message))
+    del events[:-100]
+
+@app.post('/api/operation')
+async def operate(body:Operation):
+    unit=state['_unit']
+    if body.action=='reset' and state['fault']!='none':
+        raise HTTPException(409,'Clear the training fault before reset.')
+    if unit['phase']=='tripped' and body.action not in ('reset','trip'):
+        raise HTTPException(409,'Reset the simulated trip first.')
+    if body.action=='start' and state['batch']['water_level_pct']<=0:
+        raise HTTPException(409,'Start a new batch with feedwater.')
+    if body.action=='start' and unit['phase'] in ('standby','stopped'):
+        unit['cycles']+=1
+    unit['phase']={'start':'starting','stop':'stopping','standby':'standby','trip':'tripped','reset':'stopped'}[body.action]
+    if body.action in ('reset','trip'):
+        unit.update(actuator_a=0,integral=0,previous_error=0)
+    state.update(running=True,scenario=True)
+    record_event(body.action)
+    tick(False)
+    return status()
 
 @app.get('/api/reference')
 def reference():
