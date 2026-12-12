@@ -40,6 +40,7 @@ For frontend development, run `npm run dev` in `frontend` while the Python serve
 - Thirteen navigation views covering overview, 3D twin, sensors, simulation, laboratory, diagnostics, maintenance, energy, economics, safety, history, reports, and configuration.
 - Interactive illustrative plant with orbit/pan/zoom, asset selection, process-flow animation and synthetic fault highlighting; GLB and self-contained glTF geometry import.
 - Polished industrial scene with reflective metal vessels, service walkways, railings, utility rack, control enclosure, animated fans, perspective/plan cameras, label visibility and automatic orbit controls. All geometry remains illustrative.
+- Equipment explorer with 18 selectable assets, water/hydrogen/oxygen/utility filters, component search, focus and isolation views, and equipment-specific explanations of model limitations. Pumps, compressor, heat exchanger, rectifier, instruments, valves and storage have distinct geometry.
 - Documented Faraday/Nernst/kinetics model, mass and energy balances, lumped thermal evolution, current sweeps and scenario comparisons.
 - Pure Water/Hydrogen/Oxygen properties from CoolProp.
 - SQLite simulated telemetry history; WebSocket stream; CSV import/export; JSON report export.

@@ -16,7 +16,7 @@ flowchart LR
   CSV[Validated offline CSV] --> EXT
 ```
 
-`backend/physics.py` contains the model and domain schema; `diagnostics.py` contains demonstration ML; `storage.py` provides bounded SQLite history; `main.py` exposes endpoints and owns the simulation loop; `adapters.py` provides separately invoked read collectors. `frontend/src/Plant.tsx` owns geometry and interaction, `App.tsx` owns dashboard views and API state, and `style.css` provides responsive styling.
+`backend/physics.py` contains the model and domain schema; `diagnostics.py` contains demonstration ML; `storage.py` provides bounded SQLite history; `main.py` exposes endpoints and owns the simulation loop; `adapters.py` provides separately invoked read collectors. `frontend/src/Plant.tsx` owns scene interaction and the equipment explorer; `plantCatalog.ts` defines the 18 illustrative assets, linked metrics and limitations; `EquipmentModel.tsx` renders their distinct component geometry; `ProcessNetwork.tsx` renders colour-coded routes and visual flow markers; `PlantEnvironment.tsx` provides lighting and plant furniture. `App.tsx` owns dashboard views and API state. Scene filters, focus and isolate are visual controls only. Imported models accept embedded resources only and have no automatic process/asset registration.
 
 Run one Uvicorn worker: simulation state is process-local. Configuration and comparison scenarios do not persist across restart. SQLite keeps at most 100,000 simulated samples; external ingestion keeps at most 5,000 samples in memory. PostgreSQL and durable external ingestion are future work.
 
