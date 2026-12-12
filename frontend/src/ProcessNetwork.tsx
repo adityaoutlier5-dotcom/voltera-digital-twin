@@ -1,3 +1,4 @@
+import type {Frame} from './BatchBar';
 import {useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
@@ -13,7 +14,7 @@ const routes:{service:Service;points:Vec[]}[]=[
  {service:'Utilities',points:[[-1,1.8,-3.6],[-1,1.8,-2.8],[-2.5,1.8,-2.8],[-2.5,.6,-2.8],[-2.5,.6,-.5]]},
  {service:'Utilities',points:[[-.6,.6,-.5],[-.6,.6,-2.4],[-.6,.35,-2.4],[-5,.35,-2.4],[-5,.35,-4.6]]},
 ];
-function FlowPipe({points,color,running,overlay=false}:{points:Vec[];color:string;running:boolean;overlay?:boolean}){
+function FlowPipe({points,color,running,rate=0,overlay=false}:{rate?:number;points:Vec[];color:string;running:boolean;overlay?:boolean}){
  const curve=useMemo(()=>{
   const path=new THREE.CurvePath<THREE.Vector3>();
   const v=points.map(p=>new THREE.Vector3(...p));
@@ -30,7 +31,7 @@ function FlowPipe({points,color,running,overlay=false}:{points:Vec[];color:strin
   return path;
  },[points]);
  const particles=useRef<THREE.Group>(null),phase=useRef(0);
- useFrame((_,delta)=>{if(running)phase.current=(phase.current+Math.min(delta,.05)*.1)%1;particles.current?.children.forEach((p,i)=>p.position.copy(curve.getPoint((phase.current+i/4)%1)));});
+ useFrame((_,delta)=>{if(running&&rate>0)phase.current=(phase.current+Math.min(delta,.08)*(.35+2*Math.sqrt(rate))/curve.getLength())%1;particles.current?.children.forEach((p,i)=>p.position.copy(curve.getPoint((phase.current+i/4)%1)));});
  return <group><mesh castShadow><tubeGeometry args={[curve,160,.067,14,false]}/><meshStandardMaterial color={overlay?color:color==='#b6935e'?'#313133':'#d7d9d8'} metalness={.83} roughness={.23}/></mesh>
  {points.slice(1).map((pt,i)=>{
    const from=new THREE.Vector3(...points[i]),to=new THREE.Vector3(...pt);
@@ -41,9 +42,11 @@ function FlowPipe({points,color,running,overlay=false}:{points:Vec[];color:strin
     {[-.14,.14].map(y=><mesh key={y} position={[0,y,0]}><cylinderGeometry args={[.092,.092,.04,16]}/><meshStandardMaterial color="#777d82" metalness={.78} roughness={.27}/></mesh>)}
    </group>;
  })}
- <group ref={particles} visible={overlay}>{[0,1,2,3].map(i=><mesh key={i}><sphereGeometry args={[.085,10,8]}/><meshBasicMaterial color={color}/></mesh>)}</group></group>;
+ <group ref={particles} visible={overlay&&rate>0}>{[0,1,2,3].map(i=><mesh key={i}><sphereGeometry args={[.099,12,10]}/><meshBasicMaterial color="#f6fff9"/></mesh>)}</group></group>;
 }
-export default function ProcessNetwork({service,running,overlay}:{overlay:boolean;service:Service|'All';running:boolean}){
- return <>{routes.filter(r=>service==='All'||r.service===service).map((r,i)=><FlowPipe key={i} overlay={overlay} points={r.points} color={serviceColors[r.service]} running={running}/>)}
+export default function ProcessNetwork({service,running,overlay,frame}:{frame:Frame;overlay:boolean;service:Service|'All';running:boolean}){
+ // Particle travel is a visual scale, not computed pipe velocity.
+ const rates={Hydrogen:frame.hydrogen_kg_h,Oxygen:frame.oxygen_kg_h/8,Water:frame.water_kg_h/9,Utilities:Math.abs(frame.cooling_kw)/10};
+ return <>{routes.filter(r=>service==='All'||r.service===service).map((r,i)=><FlowPipe rate={rates[r.service]} key={i} overlay={overlay} points={r.points} color={serviceColors[r.service]} running={running}/>)}
  {(service==='All'||service==='Utilities')&&<FlowPipe points={[[1.7,.25,-4],[1.7,.25,-2.7],[-.8,.25,-2.7],[-.8,.25,-1.1],[-.8,1.95,-1.1],[-.8,1.95,0]]} color='#b6935e' running={false}/>}</>;
 }

@@ -1,4 +1,6 @@
-import {useEffect,useMemo} from 'react';
+import type {Frame} from './BatchBar';
+import {useFrame} from '@react-three/fiber';
+import {useEffect,useMemo,useRef} from 'react';
 import * as THREE from 'three';
 import {CoolingFan} from './PlantEnvironment';
 import {type Asset,assetInFault,serviceColors} from './plantCatalog';
@@ -15,7 +17,7 @@ function Ring({pos,radius,color='#556f7b',rotation=[Math.PI/2,0,0]}:{pos:Vec,rad
 function Flange({x,y=1,radius=.47}:{x:number,y?:number,radius?:number}){
  return <group><Cylinder pos={[x,y,0]} radius={radius} height={.09} horizontal/>{Array.from({length:8},(_,i)=>{const angle=i*Math.PI/4;return <Cylinder key={i} pos={[x,y+Math.cos(angle)*radius*.8,Math.sin(angle)*radius*.8]} radius={.035} height={.14} color='#263f4d' horizontal/>;})}</group>;
 }
-function Face({id,pos,width}:{id?:string,pos:Vec,width:number}){
+function Face({id,pos,width,display}:{display?:string,id?:string,pos:Vec,width:number}){
  const texture=useMemo(()=>{
   const canvas=document.createElement('canvas');
   canvas.width=256;canvas.height=id?128:256;
@@ -23,8 +25,8 @@ function Face({id,pos,width}:{id?:string,pos:Vec,width:number}){
   if(id){
    ctx.fillStyle='#142635';ctx.fillRect(0,0,256,128);
    ctx.strokeStyle='#c0c9cb';ctx.lineWidth=4;ctx.strokeRect(4,4,248,120);
-   ctx.textAlign='center';ctx.fillStyle='#cbd6d9';ctx.font='bold 22px Arial';ctx.fillText('V O L T E R A',128,40);
-   ctx.fillStyle='white';ctx.font='bold 46px Arial';ctx.fillText(id,128,95,224);
+   ctx.textAlign='center';ctx.fillStyle='#cbd6d9';ctx.font='bold 22px Arial';ctx.fillText(display?'SIM  /  '+id:'V O L T E R A',128,40);
+   ctx.fillStyle='white';ctx.font='bold 46px Arial';if(display)ctx.fillStyle='#a3f6ca';ctx.fillText(display||id,128,95,224);
   }else{
    ctx.translate(128,128);ctx.fillStyle='#f2f1e9';ctx.fillRect(-128,-128,256,256);
    ctx.fillStyle='#152937';
@@ -37,7 +39,7 @@ function Face({id,pos,width}:{id?:string,pos:Vec,width:number}){
    ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fillStyle='#203443';ctx.fill();
   }
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;return map;
- },[id]);
+ },[id,display]);
  useEffect(()=>()=>texture.dispose(),[texture]);
  return <mesh position={pos}>{id?<planeGeometry args={[width,width/2]}/>:<circleGeometry args={[width/2,40]}/>}<meshBasicMaterial map={texture} toneMapped={false}/></mesh>;
 }
@@ -47,48 +49,68 @@ function Gauge({pos}:{pos:Vec}){
   <Face pos={[0,.18,.056]} width={.218}/>
  </group>;
 }
-function Vessel({id,x=0,color,height=2.5,ladder=false}:{id:string,x?:number,color:string,height?:number,ladder?:boolean}){
+function Vessel({id,level=0,x=0,color,height=2.5,ladder=false}:{id:string,level?:number,x?:number,color:string,height?:number,ladder?:boolean}){
  return <group position={[x,0,0]}><Cylinder pos={[0,height/2+.3,0]} height={height} radius={.48} color={color}/>{[.3,height+.3].map(y=><mesh key={y} position={[0,y,0]} scale={[1,.45,1]} castShadow><sphereGeometry args={[.48,28,16]}/><meshStandardMaterial color={color} metalness={.88} roughness={.27}/></mesh>)}{[.6,height*.8].map(y=><Ring key={y} pos={[0,y,0]} radius={.485}/>)}<Cylinder pos={[0,.16,0]} height={.3} radius={.58} color='#344b59'/><Cylinder pos={[0,height+.55,0]} height={.3} radius={.09}/><Gauge pos={[.32,height*.72,.44]}/><Box pos={[0,height*.5,.493]} size={[.36,.2,.02]} color='#264759'/><Face id={id} pos={[0,height*.5,.505]} width={.35}/>
- {ladder&&<><Box pos={[.5,height/2,.5]} size={[.04,height,.04]} color='#c9d2d3'/><Box pos={[.8,height/2,.5]} size={[.04,height,.04]} color='#c9d2d3'/>{Array.from({length:8},(_,i)=><Box key={i} pos={[.65,.2+i*height/8,.5]} size={[.32,.035,.035]} color='#b6c7ca'/>)}<Box pos={[-.3,height/2,.5]} size={[.06,height*.6,.06]} color='#52bad7'/></>}
+ {ladder&&<><Box pos={[.5,height/2,.5]} size={[.04,height,.04]} color='#c9d2d3'/><Box pos={[.8,height/2,.5]} size={[.04,height,.04]} color='#c9d2d3'/>{Array.from({length:8},(_,i)=><Box key={i} pos={[.65,.2+i*height/8,.5]} size={[.32,.035,.035]} color='#b6c7ca'/>)}<Box pos={[-.31,height/2,.5]} size={[.108,height*.8,.06]} color='#142634'/>
+ {level>0&&<mesh position={[-.31,height*(.1+.4*level),.54]}><boxGeometry args={[.075,height*.8*level,.03]}/><meshBasicMaterial color="#3bcaff"/></mesh>}
+ {Array.from({length:11},(_,i)=><Box key={i} pos={[-.405,height*(.1+.08*i),.52]} size={[i%5?.045:.09,.014,.02]} color="#20313c"/>)}
+ </>}
  </group>;
 }
-function Motor({color}:{color:string}){return <><Cylinder pos={[.25,.65,0]} radius={.32} height={.95} horizontal color={color}/>{Array.from({length:9},(_,i)=><Cylinder key={i} pos={[-.12+i*.09,.65,0]} radius={.35} height={.025} horizontal color='#245384'/>)}<Box pos={[.4,1,0]} size={[.34,.18,.28]} color='#314f60'/><Cylinder pos={[-.55,.65,0]} radius={.42} height={.3} horizontal/><Flange x={-.76} y={.65} radius={.27}/><Cylinder pos={[-.55,1.03,0]} radius={.12} height={.48}/><Box pos={[0,.22,0]} size={[1.5,.27,.95]} color='#345361'/></>;}
-export default function EquipmentModel({asset,selected,onSelect,fault,labels,running}:{asset:Asset,selected:string,onSelect:(id:string)=>void,fault:string,labels:boolean,running:boolean}){
+function Motor({color,speed}:{color:string;speed:number}){
+ const rotor=useRef<THREE.Group>(null);
+ useFrame((_,dt)=>{if(rotor.current)rotor.current.rotation.x+=Math.min(dt,.05)*speed;});
+ return <>
+ <group position={[.76,.65,0]}>
+  <Cylinder horizontal height={.06} radius={.307} color="#142737"/>
+  <group ref={rotor}>
+   {Array.from({length:7},(_,i)=><group key={i} rotation={[i*Math.PI*2/7,0,0]}><Box pos={[.055,.16,0]} size={[.04,.225,.052]} color="#bcc6cb"/></group>)}
+  </group>
+  <Cylinder horizontal pos={[.09,0,0]} height={.044} radius={.085} color="#40576a"/>
+  {[.16,.23,.3].map(r=><mesh key={r} position={[.112,0,0]} rotation={[0,Math.PI/2,0]}><torusGeometry args={[r,.009,6,36]}/><meshStandardMaterial color="#425664"/></mesh>)}
+ </group><Cylinder pos={[.25,.65,0]} radius={.32} height={.95} horizontal color={color}/>{Array.from({length:9},(_,i)=><Cylinder key={i} pos={[-.12+i*.09,.65,0]} radius={.35} height={.025} horizontal color='#245384'/>)}<Box pos={[.4,1,0]} size={[.34,.18,.28]} color='#314f60'/><Cylinder pos={[-.55,.65,0]} radius={.42} height={.3} horizontal/><Flange x={-.76} y={.65} radius={.27}/><Cylinder pos={[-.55,1.03,0]} radius={.12} height={.48}/><Box pos={[0,.22,0]} size={[1.5,.27,.95]} color='#345361'/></>;}
+export default function EquipmentModel({frame,telemetry,asset,selected,onSelect,fault,labels,running}:{frame:Frame;telemetry:boolean;asset:Asset,selected:string,onSelect:(id:string)=>void,fault:string,labels:boolean,running:boolean}){
  const active=asset.id===selected,bad=assetInFault(asset,fault),c=bad?'#ed795a':asset.type==='storage'?'#f2f1e9':asset.type==='treatment'?'#4182a0':'#d4d6d5';
+ const drive=asset.id==='P-102'?Math.abs(frame.cooling_kw):frame.hydrogen_kg_h*12;
+ const speed=running?Math.min(14,drive):0;
  const small=['valve','meter','detector','vent'].includes(asset.type);
  return <group position={asset.pos} onClick={e=>{e.stopPropagation();onSelect(asset.id);}} onPointerOver={e=>{e.stopPropagation();document.body.style.cursor='pointer';}} onPointerOut={()=>document.body.style.cursor='auto'}>
  {!small&&<Box pos={[0,.06,0]} size={asset.type==='stack'?[3,.12,2]:[1.9,.12,1.6]} color={active?'#3e4b4c':'#263e4b'}/>}
  {asset.type==='stack'&&<><Box pos={[0,.34,0]} size={[2.9,.5,1.55]} color='#253346'/>{Array.from({length:19},(_,i)=><Box key={i} pos={[-1.15+i*.128,1.12,0]} size={[.08,1.05,1.1]} color={i%2?c:'#324e60'}/>)}{[-1.35,1.35].map(x=><Box key={x} pos={[x,1.12,0]} size={[.18,1.3,1.35]} color={c}/>)}{[-.47,.47].flatMap(z=>[.7,1.5].map(y=><Cylinder key={`${y}-${z}`} pos={[0,y,z]} radius={.035} height={2.95} horizontal color='#e0e8e7'/>))}{[-.8,.8].map((x,i)=><group key={x}><Cylinder pos={[x,1.83,0]} radius={.1} height={.3} color={i?'#cc705c':'#476573'}/><Box pos={[x,2,0]} size={[.36,.07,.2]} color='#d4b477'/></group>)}<Box pos={[0,1.2,.57]} size={[.65,.3,.025]} color='#233f4d'/><Face id={asset.id} pos={[0,1.2,.585]} width={.59}/></>}
  {asset.type==='storage'&&<><Vessel id={asset.id} x={-.57} color={c} height={3.2}/><Vessel id={asset.id} x={.57} color={c} height={3.2}/>{[.5,2.6].map(y=><Box key={y} pos={[0,y,.5]} size={[1.9,.08,.08]} color='#63808b'/>)}<Cylinder pos={[0,3.85,0]} radius={.06} height={1.15} horizontal color='#bac1c6'/></>}
- {(asset.type==='tank'||asset.type==='separator')&&<Vessel id={asset.id} color={c} height={asset.type==='tank'?2:2.5} ladder={asset.type==='tank'}/>}
+ {(asset.type==='tank'||asset.type==='separator')&&<Vessel level={frame.water_level_pct/100} id={asset.id} color={c} height={asset.type==='tank'?2:2.5} ladder={asset.type==='tank'}/>}
  {(asset.type==='treatment'||asset.type==='purifier')&&<><Vessel id={asset.id} x={-.48} color={c} height={asset.type==='purifier'?2.35:1.7}/><Vessel id={asset.id} x={.48} color={c} height={asset.type==='purifier'?2.35:1.7}/><Box pos={[0,1.05,.65]} size={[.7,.65,.12]} color='#274452'/><Box pos={[0,1.15,.72]} size={[.45,.18,.02]} color={serviceColors[asset.service]}/><Cylinder pos={[0,.45,.7]} radius={.065} height={1.2} horizontal/></>}
  {asset.type==='exchanger'&&<><Cylinder pos={[0,1,0]} radius={.43} height={1.8} horizontal color={c}/>{[-.95,.95].map(x=><Flange key={x} x={x} radius={.53}/>)}{[-.6,.6].map(x=><group key={x}><Box pos={[x,.4,0]} size={[.18,.65,.9]} color='#466576'/><Cylinder pos={[x,1.55,0]} radius={.11} height={.48}/></group>)}<Gauge pos={[0,1.5,0]}/></>}
- {asset.type==='cooler'&&<><Box pos={[0,.9,0]} size={[1.8,1.4,1.2]} color={c}/>{[-.45,.45].map(x=><group key={x}><CoolingFan position={[x,1.63,0]} running={running}/><Ring pos={[x,1.65,0]} radius={.34}/></group>)}{Array.from({length:8},(_,i)=><Box key={i} pos={[0,.35+i*.16,.62]} size={[1.65,.05,.03]} color='#324f5f'/>)}</>}
- {asset.type==='pump'&&<Motor color='#205694'/>}
- {asset.type==='compressor'&&<><Motor color='#385b81'/>{[-.5,.5].map(x=><group key={x}><Cylinder pos={[x,1.25,-.28]} height={.75} radius={.24} color={c}/>{[1.1,1.3,1.5].map(y=><Ring key={y} pos={[x,y,-.28]} radius={.25}/>)}<Gauge pos={[x,1.75,-.28]}/></group>)}<Cylinder pos={[0,1.8,-.28]} height={1.35} radius={.065} horizontal color='#bcc6ca'/></>}
- {asset.type==='cabinet'&&<><Box pos={[0,.9,0]} size={[1.35,1.8,.7]} color={c}/>{[-.35,.35].map(x=><group key={x}><Box pos={[x,.92,.36]} size={[.62,1.55,.025]} color='#eeede6'/><Box pos={[x+.2,.9,.39]} size={[.03,.24,.025]} color='#263f4d'/>{[.3,.4,.5].map(y=><Box key={y} pos={[x,y,.39]} size={[.42,.035,.015]} color='#284250'/>)}</group>)}<Box pos={[-.35,1.4,.39]} size={[.38,.25,.025]} color='#173842'/><Box pos={[-.35,1.4,.41]} size={[.26,.035,.01]} color='#bae86b'/></>}
+ {asset.type==='cooler'&&<><Box pos={[0,.9,0]} size={[1.8,1.4,1.2]} color={c}/>{[-.45,.45].map(x=><group key={x}><CoolingFan speed={Math.min(12,Math.abs(frame.cooling_kw)*1.5)} position={[x,1.63,0]} running={running}/><Ring pos={[x,1.65,0]} radius={.34}/></group>)}{Array.from({length:8},(_,i)=><Box key={i} pos={[0,.35+i*.16,.62]} size={[1.65,.05,.03]} color='#324f5f'/>)}</>}
+ {asset.type==='pump'&&<Motor speed={speed} color='#205694'/>}
+ {asset.type==='compressor'&&<><Motor speed={speed} color='#385b81'/>{[-.5,.5].map(x=><group key={x}><Cylinder pos={[x,1.25,-.28]} height={.75} radius={.24} color={c}/>{[1.1,1.3,1.5].map(y=><Ring key={y} pos={[x,y,-.28]} radius={.25}/>)}<Gauge pos={[x,1.75,-.28]}/></group>)}<Cylinder pos={[0,1.8,-.28]} height={1.35} radius={.065} horizontal color='#bcc6ca'/></>}
+ {asset.type==='cabinet'&&<><Box pos={[0,.9,0]} size={[1.35,1.8,.7]} color={c}/>{[-.35,.35].map(x=><group key={x}><Box pos={[x,.92,.36]} size={[.62,1.55,.025]} color='#eeede6'/><Box pos={[x+.2,.9,.39]} size={[.03,.24,.025]} color='#263f4d'/>{[.3,.4,.5].map(y=><Box key={y} pos={[x,y,.39]} size={[.42,.035,.015]} color='#284250'/>)}</group>)}<Box pos={[-.35,1.4,.39]} size={[.38,.25,.025]} color='#173842'/><Face id={asset.id} display={frame.stack_power_kw.toFixed(2)+' kW'} pos={[-.35,1.4,.406]} width={.36}/></>}
  {asset.type==='valve'&&<><Cylinder radius={.16} height={.52} horizontal color={c}/>{[-.3,.3].map(x=><Flange key={x} x={x} y={0} radius={.2}/>)}<Cylinder pos={[0,.25,0]} radius={.035} height={.5}/><Ring pos={[0,.52,0]} radius={.22} color='#eab35a'/><Box pos={[0,.52,0]} size={[.42,.025,.035]} color='#eab35a'/></>}
- {asset.type==='meter'&&<><Cylinder radius={.1} height={.55} horizontal/>{[-.3,.3].map(x=><Flange key={x} x={x} y={0} radius={.16}/>)}<Cylinder pos={[0,.2,0]} radius={.035} height={.4}/><Box pos={[0,.48,0]} size={[.34,.28,.2]} color={c}/><Box pos={[0,.48,.11]} size={[.24,.14,.02]} color='#245260'/></>}
- {asset.type==='detector'&&<><Cylinder pos={[0,.9,0]} radius={.045} height={1.8}/><Box pos={[0,.1,0]} size={[.36,.2,.36]}/><Box pos={[0,1.8,0]} size={[.33,.42,.23]} color={c}/><Cylinder pos={[0,2.12,0]} radius={.11} height={.2} color={bad?'#fb745a':'#b9e975'}/><Box pos={[0,1.8,.13]} size={[.22,.12,.02]} color='#263c46'/></>}
+ {asset.type==='meter'&&<><Cylinder radius={.1} height={.55} horizontal/>{[-.3,.3].map(x=><Flange key={x} x={x} y={0} radius={.16}/>)}<Cylinder pos={[0,.2,0]} radius={.035} height={.4}/><Box pos={[0,.48,0]} size={[.34,.28,.2]} color={c}/><Face id={asset.id} display={asset.id==='FT-101'?frame.water_kg_h.toFixed(2)+' kg/h':frame.pressure_bar.toFixed(1)+' bar'} pos={[0,.48,.104]} width={.31}/></>}
+ {asset.type==='detector'&&<><Cylinder pos={[0,.9,0]} radius={.045} height={1.8}/><Box pos={[0,.1,0]} size={[.36,.2,.36]}/><Box pos={[0,1.8,0]} size={[.33,.42,.23]} color={c}/><Cylinder pos={[0,2.12,0]} radius={.11} height={.2} color={bad?'#fb745a':'#b9e975'}/><Face id={asset.id} display={frame.hydrogen_concentration_pct.toFixed(2)+' %'} pos={[0,1.8,.12]} width={.29}/></>}
  {asset.type==='vent'&&<><Cylinder pos={[0,1.7,0]} radius={.1} height={3.4} color={c}/><Cylinder pos={[.2,3.35,0]} radius={.1} height={.42} horizontal color={c}/><Box pos={[0,.08,0]} size={[.65,.16,.65]} color='#496372'/></>}
  {active&&<mesh position={[0,small?-.1:.14,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[small?.45:1.15,small?.49:1.2,48]}/><meshBasicMaterial color={bad?'#ff8466':'#b4e875'} transparent opacity={.85}/></mesh>}
+ {telemetry&&!labels&&['TK-101','EL-101','H2-101'].includes(asset.id)&&
+  <AssetLabel asset={asset} active bad={bad} reading={asset.id==='EL-101'?frame.temperature_c.toFixed(1)+' '+String.fromCharCode(176)+'C':asset.id==='TK-101'?frame.water_level_pct.toFixed(2)+' %':(frame.hydrogen_total_kg*1000).toFixed(1)+' g'}
+   position={[0,asset.id==='EL-101'?2.8:asset.id==='TK-101'?3.6:4.6,0]}/>}
  {labels&&<AssetLabel asset={asset} active={active} bad={bad} position={[0,small?.8:.2,small?.45:1.05]}/>}
  </group>;
 }
 
 
 // Render labels inside WebGL so scene teardown never reparents React DOM nodes.
-function AssetLabel({asset,active,bad,position}:{asset:Asset;active:boolean;bad:boolean;position:Vec}){
+function AssetLabel({asset,active,bad,position,reading}:{reading?:string;asset:Asset;active:boolean;bad:boolean;position:Vec}){
  const texture=useMemo(()=>{
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=active?180:112;
   const ctx=canvas.getContext('2d')!;
-  ctx.fillStyle=active?'#263e30':'#10232e';ctx.strokeStyle=bad?'#f38b70':active?'#b2d980':'#526d79';ctx.lineWidth=5;
+  ctx.fillStyle=reading?'#0c202deb':active?'#263e30':'#10232e';ctx.strokeStyle=reading&&!bad?serviceColors[asset.service]:bad?'#f38b70':active?'#b2d980':'#526d79';ctx.lineWidth=5;
   ctx.beginPath();ctx.roundRect(4,4,504,canvas.height-8,16);ctx.fill();ctx.stroke();
   ctx.fillStyle=bad?'#f38b70':serviceColors[asset.service];ctx.beginPath();ctx.arc(38,active?58:56,9,0,Math.PI*2);ctx.fill();
-  ctx.font='600 44px Segoe UI, sans-serif';ctx.fillStyle=active?'#d5edb3':'#d6e3e9';ctx.fillText(asset.id,65,active?74:72);
-  if(active){ctx.font='28px Segoe UI, sans-serif';ctx.fillStyle='#b8cec0';ctx.fillText(asset.name,26,135,460);}
+  ctx.font='600 44px Segoe UI, sans-serif';ctx.fillStyle=reading?serviceColors[asset.service]:active?'#d5edb3':'#d6e3e9';const caption=asset.id==='TK-101'?'WATER':asset.id==='EL-101'?'STACK':'H2 MADE';
+  ctx.fillText(reading?caption+'  /  '+asset.id:asset.id,65,active?74:72,420);
+  if(active){ctx.font=reading?'bold 58px Segoe UI':'28px Segoe UI';ctx.fillStyle='#e6faff';ctx.fillText(reading||asset.name,reading?64:26,148,430);}
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;return map;
- },[asset,active,bad]);
+ },[asset,active,bad,reading]);
  useEffect(()=>()=>texture.dispose(),[texture]);
- return <sprite position={position} scale={[active?.14:.085,active?.049:.019,1]} renderOrder={50}><spriteMaterial map={texture} transparent depthTest={false} depthWrite={false} sizeAttenuation={false}/></sprite>;
+ return <sprite position={position} scale={reading?[.143,.051,1]:[active?.14:.085,active?.049:.019,1]} renderOrder={50}><spriteMaterial map={texture} transparent depthTest={false} depthWrite={false} sizeAttenuation={false}/></sprite>;
 }

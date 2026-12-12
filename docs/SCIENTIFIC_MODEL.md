@@ -73,3 +73,11 @@ Three per-channel Isolation Forests train on seeded standard-normal synthetic re
 - Benmehel et al. (2024), *PEM water electrolyzer modeling: Issues and reflections*, DOI [10.1016/j.ecmx.2024.100738](https://doi.org/10.1016/j.ecmx.2024.100738). Context on model assumptions and limitations.
 - [CoolProp high-level interface](https://coolprop.org/coolprop/HighLevelAPI.html), API units and property evaluation.
 - Upstream PEM implementations reviewed are listed in [REFERENCES.md](REFERENCES.md). Their validation results are not claimed for VOLTERA.
+
+## Simulated batches in 3D
+
+Choose **Process Simulation → Run new batch in 3D** to start with the entered PEM parameters. In **3D Digital Twin**, select a new current and 1×, 10× or 30×, then choose **New batch**. This uses the current model temperature and other settings, clears demo faults and session diagnostics, and resets elapsed time and totals. The SQLite archive remains available. The initial demo varies current slightly. User-started batches hold the chosen current.
+
+Each two-second update integrates 1, 10 or 30 two-second model steps. The illustrative 100 kg feedwater vessel starts at 65 kg with no refill. The model integrates water consumption, hydrogen and oxygen production and electrical input. It pauses at depletion or before a temperature step leaves the model domain. H₂ produced excludes withdrawals and losses and does not predict storage pressure.
+
+**Flow** shows simulated readings and relative motion. Fan and motor speeds and particle travel are visual indicators, not calculated RPM or pipe velocities. Analog dial artwork remains illustrative. Electronic displays show model values. The sensor bridge stays independent.

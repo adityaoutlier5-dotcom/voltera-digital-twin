@@ -18,18 +18,48 @@ state={'running':True,'fault':'none','snapshot':None,'ticks':0,'thermal_limit':F
 external=[]
 session_history=[]
 
-def tick():
+def new_batch():
+    # Illustrative 100 kg vessel, 65 kg initial charge, no makeup or gas withdrawal.
+    return dict(elapsed_s=0., water_level_pct=65., hydrogen_total_kg=0.,
+                oxygen_total_kg=0., electricity_kwh=0.)
+
+def tick(advance=True):
     global parameters
-    state['ticks']+=1
-    # Deterministic, labelled synthetic load profile; physics generates process values.
-    load=parameters.current_a*(1+.015*math.sin(state['ticks']/25))
-    p=parameters.model_copy(update={'current_a':min(500,load)})
+    batch=state.setdefault('batch',new_batch())
+    speed=state.get('speed',1)
+    if advance:
+        state['ticks']+=1
+    load=parameters.current_a
+    if not state.get('scenario'):
+        load=min(500,load*(1+.015*math.sin(state['ticks']/25)))
+    p=parameters.model_copy(update={'current_a':load})
+    for _ in range(speed if advance else 0):
+        rates=simulate(p)
+        dt=2.
+        if rates['water_kg_h']>0:
+            dt=min(dt,batch['water_level_pct']*3600/rates['water_kg_h'])
+        next_t=thermal_step(p,dt)
+        if not 20<=next_t<=85:
+            state.update(running=False,thermal_limit=True)
+            break
+        batch['elapsed_s']+=dt
+        batch['water_level_pct']-=rates['water_kg_h']*dt/3600
+        for quantity, rate in [('hydrogen_total_kg','hydrogen_kg_h'),
+                               ('oxygen_total_kg','oxygen_kg_h'),('electricity_kwh','power_kw')]:
+            batch[quantity]+=rates[rate]*dt/3600
+        p=p.model_copy(update={'temperature_c':next_t})
+        if batch['water_level_pct']<1e-9:
+            batch['water_level_pct']=0.
+            state['running']=False
+            break
+    parameters=parameters.model_copy(update={'temperature_c':p.temperature_c})
     values=simulate(p)
+    values.update(**batch,speed=speed)
     fault=state['fault']
     values.update(timestamp=time.time(),source='SIMULATED',mode='simulation',
         vibration_mm_s=5.2 if fault=='compressor' else 1.2+.08*math.sin(state['ticks']/8),
         hydrogen_concentration_pct=.8 if fault=='leak' else 0,
-        water_level_pct=65, voltage_residual_v=0,temperature_residual_c=0,
+        voltage_residual_v=0,temperature_residual_c=0,
         equipment_health='attention' if fault!='none' else 'nominal', fault=fault)
     alerts=[]
     if fault=='compressor': alerts.append({'severity':'warning','asset':'C-101','message':'Synthetic vibration excursion: inspect compressor scenario.'})
@@ -39,21 +69,20 @@ def tick():
     state['snapshot']=values
     session_history.append(values)
     del session_history[:-600]
-    next_t=thermal_step(p,2)
-    if not 20<=next_t<=85:
-        state['running']=False; state['thermal_limit']=True
-        values['alerts'].append({'severity':'warning','asset':'EL-101','message':'Simulation paused at model temperature boundary; adjust parameters.'})
-    else: parameters=parameters.model_copy(update={'temperature_c':next_t})
+    if state['thermal_limit']:
+        alerts.append({'severity':'warning','asset':'EL-101','message':'Model temperature boundary reached. Adjust the scenario.'})
+    if not batch['water_level_pct']:
+        alerts.append({'severity':'warning','asset':'TK-101','message':'Simulated feedwater depleted. Start a new batch.'})
     storage.save(values)
 
 async def loop():
     while True:
-        if state['running']: tick()
         await asyncio.sleep(2)
+        if state['running']: tick()
 
 @asynccontextmanager
 async def lifespan(app):
-    tick(); task=asyncio.create_task(loop())
+    tick(False); task=asyncio.create_task(loop())
     yield
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError): await task
@@ -81,17 +110,34 @@ def simulation(p: Parameters):
     except ValueError as e: raise HTTPException(422,str(e))
 
 @app.put('/api/config')
-def configure(p: Parameters):
+async def configure(p: Parameters):
     global parameters
     simulation(p); parameters=p; state['thermal_limit']=False
     return parameters.model_dump()
+
+class BatchRequest(BaseModel):
+    parameters: Parameters
+    speed: Literal[1,10,30]=1
+
+@app.post('/api/batch')
+async def start_batch(body: BatchRequest):
+    global parameters
+    simulation(body.parameters)
+    parameters=body.parameters
+    session_history.clear()
+    state.update(batch=new_batch(),ticks=0,speed=body.speed,scenario=True,
+                 running=True,thermal_limit=False,fault='none')
+    tick(False)
+    return status()
 
 class Control(BaseModel):
     running: bool
     fault: Literal['none','compressor','leak']='none'
 
 @app.post('/api/demo')
-def demo(body: Control):
+async def demo(body: Control):
+    if body.running and state.get('batch',{}).get('water_level_pct')==0:
+        raise HTTPException(409,'Feedwater depleted. Start a new simulation batch.')
     state.update(body.model_dump()); return {'running':state['running'],'fault':state['fault']}
 
 @app.get('/api/diagnostics')
@@ -160,7 +206,7 @@ async def import_csv(request: Request):
 def export():
     rows=storage.history(5000); out=io.StringIO()
     if rows:
-        keys=[k for k,v in rows[0].items() if not isinstance(v,(list,dict))]
+        keys=list(dict.fromkeys(k for row in rows for k,v in row.items() if not isinstance(v,(list,dict))))
         writer=csv.DictWriter(out,fieldnames=keys,extrasaction='ignore');writer.writeheader();writer.writerows(rows)
     return Response(out.getvalue(),media_type='text/csv',headers={'Content-Disposition':'attachment; filename=voltera-simulated-history.csv'})
 

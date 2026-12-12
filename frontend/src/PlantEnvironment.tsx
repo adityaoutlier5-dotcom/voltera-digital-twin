@@ -7,9 +7,9 @@ function Beam({position,size,color='#405866'}:{position:[number,number,number],s
  return <mesh position={position} castShadow receiveShadow><boxGeometry args={size}/><meshStandardMaterial color={color} metalness={.55} roughness={.48}/></mesh>;
 }
 
-export function CoolingFan({position,running}:{position:[number,number,number],running:boolean}){
+export function CoolingFan({position,running,speed}:{speed:number;position:[number,number,number],running:boolean}){
  const rotor=useRef<THREE.Group>(null);
- useFrame((_,delta)=>{if(rotor.current&&running)rotor.current.rotation.y+=Math.min(delta,.05)*4;});
+ useFrame((_,delta)=>{if(rotor.current&&running)rotor.current.rotation.y+=Math.min(delta,.05)*speed;});
  return <group position={position}><group ref={rotor}>{[0,1,2,3].map(i=><mesh key={i} rotation={[0,i*Math.PI/2,0]}><boxGeometry args={[.58,.025,.1]}/><meshStandardMaterial color='#203844' metalness={.65} roughness={.4}/></mesh>)}</group><mesh><sphereGeometry args={[.09,12,8]}/><meshStandardMaterial color='#d0dbdc' metalness={.8} roughness={.25}/></mesh></group>;
 }
 

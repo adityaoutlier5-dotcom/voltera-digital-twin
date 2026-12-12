@@ -61,3 +61,28 @@ def test_csv_transactional_validation(client):
 
 def test_cross_origin_mutation_blocked(client):
     assert client.post('/api/demo',json={'running':False},headers={'origin':'https://evil.example'}).status_code==403
+
+def test_batch_inventory_and_speed(client):
+    body = {'parameters':{'current_a':180}, 'speed':30}
+    result = client.post('/api/batch',json=body).json()
+    assert result['snapshot']['elapsed_s']==0
+    main.tick()
+    s=main.state['snapshot']
+    assert s['elapsed_s']==60
+    assert s['hydrogen_total_kg']==pytest.approx(s['hydrogen_kg_h']/60)
+    assert 65-s['water_level_pct']==pytest.approx(s['hydrogen_total_kg']+s['oxygen_total_kg'],rel=.0001)
+    assert s['electricity_kwh']>0
+    assert client.post('/api/batch',json={**body,'speed':-1}).status_code==422
+
+def test_batch_zero_and_depletion(client):
+    client.post('/api/batch',json={'parameters':{'current_a':0}})
+    main.tick()
+    assert main.state['snapshot']['hydrogen_total_kg']==0
+    assert main.state['snapshot']['water_level_pct']==65
+    client.post('/api/batch',json={'parameters':{'current_a':150}})
+    main.state['batch']['water_level_pct']=.000001
+    main.tick()
+    assert main.state['snapshot']['water_level_pct']==0
+    assert not main.state['running']
+    assert client.post('/api/demo',json={'running':True}).status_code==409
+    assert client.post('/api/batch',json={'parameters':{}}).json()['running']
