@@ -61,9 +61,11 @@ Tests check conservation, Faraday production, boundary conditions, thermal stepp
 
 PEM is the only implemented production technology. Exchange current, resistance, heat transfer, auxiliary demand, capital and operating costs are provisional assumptions. Pressure is a boundary condition; balance-of-plant equipment is illustrative, not individually simulated. DWSIM is not integrated. Arbitrary chemistry, mixtures, CFD dispersion, validated remaining useful life, industrial AI training, PostgreSQL deployment, and photogrammetric reconstruction are not implemented. Imported geometry has no automatic asset mapping.
 
-Configuration/scenario edits are session-local; telemetry persists in `backend/voltera.sqlite3` (maximum 100,000 rows). External samples occupy a separate bounded in-memory buffer and never replace simulated dashboard data. No physical connections are started automatically. Keep this prototype bound to loopback; multi-user deployment needs authentication and security engineering.
+Configuration/scenario edits are session-local; telemetry persists in `backend/voltera.sqlite3` (maximum 100,000 rows). Legacy untagged samples occupy a separate bounded in-memory buffer and never replace simulated dashboard data. No physical connections are started automatically. Keep this prototype bound to loopback; multi-user deployment needs authentication and security engineering.
 
 ## Documentation
+
+- [Sensor setup, tagged SQLite history and commissioning test](docs/SENSORS.md)
 
 - [Scientific model](docs/SCIENTIFIC_MODEL.md)
 - [Architecture and integration](docs/ARCHITECTURE.md)

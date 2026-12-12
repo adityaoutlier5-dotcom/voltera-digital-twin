@@ -7,13 +7,26 @@ import httpx
 from .main import Sample, validate_sample
 
 def publish(sample):
-    validated=Sample(**sample); validate_sample(validated)
+    tagged='tag' in sample
+    if not tagged:
+        validated=Sample(**sample)
+        validate_sample(validated)
+        sample=validated.model_dump()
+    endpoint='integration/readings' if tagged else 'ingest'
     token=os.environ.get('VOLTERA_INGEST_TOKEN')
     if not token: raise RuntimeError('Set VOLTERA_INGEST_TOKEN in both API and collector environments')
-    response=httpx.post('http://127.0.0.1:8000/api/ingest',json=[validated.model_dump()],headers={'X-Ingest-Token':token},timeout=10)
+    response=httpx.post('http://127.0.0.1:8000/api/'+endpoint,json=[sample],headers={'X-Ingest-Token':token},timeout=10)
     response.raise_for_status()
 
+def deliver(sample):
+    try:
+        publish(sample)
+    except httpx.HTTPError as error:
+        print('Reading delivery failed:',error,flush=True)
+
 def mapped_sample(config, value, source):
+    if 'tag' in config:
+        return dict(tag=config['tag'],origin=config.get('origin','device'),unit=config['unit'],value=float(value)*config.get('scale',1)+config.get('offset',0),timestamp=time.time(),source=source)
     return {'sensor':config['sensor'],'unit':config['unit'],'value':float(value)*config.get('scale',1)+config.get('offset',0),'timestamp':time.time(),'source':source}
 
 async def opcua(config):
@@ -25,8 +38,16 @@ async def opcua(config):
     async with client:
         while True:
             for mapping in config['mappings']:
-                value=await client.get_node(mapping['node']).read_value()
-                await asyncio.to_thread(publish,mapped_sample(mapping,value,'OPC UA / '+mapping['node']))
+                data=await client.get_node(mapping['node']).read_data_value(raise_on_bad_status=False)
+                if not data.SourceTimestamp or not data.Value or data.Value.Value is None:
+                    continue
+                sample=mapped_sample(mapping,data.Value.Value,'OPC UA / '+mapping['node'])
+                sample['timestamp']=data.SourceTimestamp.timestamp()
+                if 'tag' in sample:
+                    sample['quality']='good' if data.StatusCode.is_good() else 'bad'
+                elif not data.StatusCode.is_good():
+                    continue
+                await asyncio.to_thread(deliver,sample)
             await asyncio.sleep(config.get('interval_seconds',2))
 
 async def modbus(config):
@@ -39,7 +60,7 @@ async def modbus(config):
                 # Explicit one-register unsigned integer mapping; signed/float layouts unsupported.
                 response=await client.read_input_registers(mapping['address'],count=1,device_id=config.get('device_id',1))
                 if response.isError(): raise RuntimeError(str(response))
-                await asyncio.to_thread(publish,mapped_sample(mapping,response.registers[0],'Modbus / '+str(mapping['address'])))
+                await asyncio.to_thread(deliver,mapped_sample(mapping,response.registers[0],'Modbus / '+str(mapping['address'])))
             await asyncio.sleep(config.get('interval_seconds',2))
     finally: client.close()
 

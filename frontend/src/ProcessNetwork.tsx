@@ -11,17 +11,39 @@ const routes:{service:Service;points:Vec[]}[]=[
  {service:'Oxygen',points:[[-2.9,1.5,0],[-3.4,1.5,0],[-3.4,1.5,-1.3],[-4,1.5,-1.3],[-4,3.1,-1.3],[-7.3,3.1,-1.3],[-7.3,3.1,-3.7]]},
  {service:'Utilities',points:[[-5,.65,-4.6],[-3.4,.65,-4.6],[-3.4,.65,-3.6],[-2.2,.65,-3.6],[-2.2,1.8,-3.6]]},
  {service:'Utilities',points:[[-1,1.8,-3.6],[-1,1.8,-2.8],[-2.5,1.8,-2.8],[-2.5,.6,-2.8],[-2.5,.6,-.5]]},
- {service:'Utilities',points:[[-.6,.6,-.5],[-.6,.35,-2.4],[-5,.35,-2.4],[-5,.35,-4.6]]},
+ {service:'Utilities',points:[[-.6,.6,-.5],[-.6,.6,-2.4],[-.6,.35,-2.4],[-5,.35,-2.4],[-5,.35,-4.6]]},
 ];
-function FlowPipe({points,color,running}:{points:Vec[];color:string;running:boolean}){
- const curve=useMemo(()=>{const path=new THREE.CurvePath<THREE.Vector3>();for(let i=1;i<points.length;i++)path.add(new THREE.LineCurve3(new THREE.Vector3(...points[i-1]),new THREE.Vector3(...points[i])));return path;},[points]);
+function FlowPipe({points,color,running,overlay=false}:{points:Vec[];color:string;running:boolean;overlay?:boolean}){
+ const curve=useMemo(()=>{
+  const path=new THREE.CurvePath<THREE.Vector3>();
+  const v=points.map(p=>new THREE.Vector3(...p));
+  let start=v[0];
+  for(let i=1;i<v.length-1;i++){
+   const radius=Math.min(.18,v[i].distanceTo(v[i-1])*.3,v[i].distanceTo(v[i+1])*.3);
+   const approach=v[i].clone().lerp(v[i-1],radius/v[i].distanceTo(v[i-1]));
+   const exit=v[i].clone().lerp(v[i+1],radius/v[i].distanceTo(v[i+1]));
+   path.add(new THREE.LineCurve3(start,approach));
+   path.add(new THREE.QuadraticBezierCurve3(approach,v[i],exit));
+   start=exit;
+  }
+  path.add(new THREE.LineCurve3(start,v[v.length-1]));
+  return path;
+ },[points]);
  const particles=useRef<THREE.Group>(null),phase=useRef(0);
  useFrame((_,delta)=>{if(running)phase.current=(phase.current+Math.min(delta,.05)*.1)%1;particles.current?.children.forEach((p,i)=>p.position.copy(curve.getPoint((phase.current+i/4)%1)));});
- return <group><mesh castShadow><tubeGeometry args={[curve,80,.055,10,false]}/><meshStandardMaterial color={color} metalness={.6} roughness={.3}/></mesh>
- {points.slice(1,-1).map((p,i)=><mesh key={i} position={p}><sphereGeometry args={[.066,12,8]}/><meshStandardMaterial color={color} metalness={.6} roughness={.3}/></mesh>)}
- <group ref={particles}>{[0,1,2,3].map(i=><mesh key={i}><sphereGeometry args={[.085,10,8]}/><meshBasicMaterial color={color}/></mesh>)}</group></group>;
+ return <group><mesh castShadow><tubeGeometry args={[curve,160,.067,14,false]}/><meshStandardMaterial color={overlay?color:color==='#b6935e'?'#313133':'#d7d9d8'} metalness={.83} roughness={.23}/></mesh>
+ {points.slice(1).map((pt,i)=>{
+   const from=new THREE.Vector3(...points[i]),to=new THREE.Vector3(...pt);
+   if(from.distanceTo(to)<1.1)return null;
+   const direction=to.clone().sub(from).normalize();
+   return <group key={i} position={from.lerp(to,.48)} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),direction)}>
+    <mesh><cylinderGeometry args={[.072,.072,.22,16]}/><meshStandardMaterial color={color}/></mesh>
+    {[-.14,.14].map(y=><mesh key={y} position={[0,y,0]}><cylinderGeometry args={[.092,.092,.04,16]}/><meshStandardMaterial color="#777d82" metalness={.78} roughness={.27}/></mesh>)}
+   </group>;
+ })}
+ <group ref={particles} visible={overlay}>{[0,1,2,3].map(i=><mesh key={i}><sphereGeometry args={[.085,10,8]}/><meshBasicMaterial color={color}/></mesh>)}</group></group>;
 }
-export default function ProcessNetwork({service,running}:{service:Service|'All';running:boolean}){
- return <>{routes.filter(r=>service==='All'||r.service===service).map((r,i)=><FlowPipe key={i} points={r.points} color={serviceColors[r.service]} running={running}/>)}
- {(service==='All'||service==='Utilities')&&<FlowPipe points={[[1.7,.25,-4],[1.7,.25,-2.7],[-.8,.25,-2.7],[-.8,1.95,0]]} color='#b6935e' running={false}/>}</>;
+export default function ProcessNetwork({service,running,overlay}:{overlay:boolean;service:Service|'All';running:boolean}){
+ return <>{routes.filter(r=>service==='All'||r.service===service).map((r,i)=><FlowPipe key={i} overlay={overlay} points={r.points} color={serviceColors[r.service]} running={running}/>)}
+ {(service==='All'||service==='Utilities')&&<FlowPipe points={[[1.7,.25,-4],[1.7,.25,-2.7],[-.8,.25,-2.7],[-.8,.25,-1.1],[-.8,1.95,-1.1],[-.8,1.95,0]]} color='#b6935e' running={false}/>}</>;
 }

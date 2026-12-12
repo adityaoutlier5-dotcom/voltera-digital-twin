@@ -10,6 +10,7 @@ from CoolProp.CoolProp import PropsSI
 from .physics import Parameters, simulate, thermal_step
 from .diagnostics import Diagnostics
 from . import storage
+from .integration import router as integration_router
 
 parameters=Parameters()
 diagnostics=Diagnostics()
@@ -59,6 +60,7 @@ async def lifespan(app):
 
 app=FastAPI(title='VOLTERA Research API',version='0.1.0',lifespan=lifespan,
     description='Illustrative PEM prototype. No physical control endpoints. All live dashboard data is simulated.')
+app.include_router(integration_router)
 
 @app.middleware('http')
 async def local_origin(request: Request, call_next):
