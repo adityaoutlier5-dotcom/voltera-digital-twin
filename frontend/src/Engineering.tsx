@@ -1,4 +1,5 @@
-import {useEffect,useState,useRef} from 'react';
+import {Account} from "./Gate";
+import {useContext,useEffect,useState,useRef} from 'react';
 import {ResponsiveContainer,LineChart,Line,XAxis,YAxis,Tooltip,CartesianGrid,Brush,ScatterChart,Scatter} from 'recharts';
 import {assets,serviceColors} from './plantCatalog';
 import Plant from './Plant';
@@ -101,7 +102,20 @@ type Props={status:Row;page:number;setPage:(i:number)=>void;history:Row[];apply:
 export function Engineering({status,page,setPage,history,apply,operate,fault,batch,selected,select,inspect,alarms}:Props){
  const s=status.snapshot;
  const [p,set]=useState<Row>(status.parameters);
- const [runs,setRuns]=useState(()=>archive('voltera.studies'));
+ const user=useContext(Account);
+ const [runs,setRuns]=useState<Row[]>(()=>user.protected?[]:archive('voltera.studies'));
+ async function refresh(){
+  const res=await fetch('/api/accounts/studies');
+  if(res.ok)setRuns(await res.json());else note('Sign in again to access studies.');
+ }
+ useEffect(()=>{if(user.protected)void refresh()},[user.protected]);
+ async function publish(shared:boolean){
+  try{
+   const res=await fetch('/api/accounts/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,p,baseline,form:{...form,parameters:p},shared})});
+   if(!res.ok)throw Error('Could not save. Check permissions and study inputs.');
+   await refresh();note('Study saved.');
+  }catch(e){note(String(e))}
+ }
  const [form,edit]=useState<Row>({kind:'grid',axis:'current_a',axis2:'',low:50,high:350,low2:30,high2:70,n:6,seconds:0,objective:'lcoh',min_output:0,max_power:5000});
  const [result,show]=useState<Row>(),[busy,pending]=useState(false),[message,note]=useState(''),[metric,plot]=useState('hydrogen_kg_h');
  const [baseline,freeze]=useState<Row>(status.parameters);
@@ -134,10 +148,11 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
  <p>USER INPUT · per-stack current and cell count. Editing a draft leaves the running simulation unchanged. All values are illustrative.</p>
  <Editor p={p} set={set} all/>
  <div className="actions"><button onClick={()=>set(status.parameters)}>Load current state</button><button onClick={()=>apply(p)}>Apply to simulation</button><button onClick={()=>batch(p,1)}>New 3D batch</button></div></details>;
- const library=<details className="panel"><summary>Local study library · {runs.length} revisions</summary><p>Browser storage · most recent 60 revisions. Save under a different name to duplicate.</p>
- <div className="actions"><input aria-label="Study name" value={name} onChange={e=>title(e.target.value)}/><button onClick={store}>Save revision</button><button onClick={()=>json({name,form,p,baseline},'plant')}>Export configuration</button>
+ const library=<details className="panel"><summary>Study library · {runs.length} revisions</summary><p>{user.protected?"Account storage":"Browser storage"} · most recent 60 revisions. Save under a different name to duplicate.</p>
+ <div className="actions"><input aria-label="Study name" value={name} onChange={e=>title(e.target.value)}/><button disabled={user.role==='viewer'} onClick={()=>user.protected?void publish(false):store()}>Save revision</button>
+ {user.protected&&<><button onClick={()=>void refresh()}>Refresh</button>{['administrator','researcher'].includes(user.role)&&<button onClick={()=>void publish(true)}>Share revision with all accounts</button>}</>}<button onClick={()=>json({name,form,p,baseline},'plant')}>Export configuration</button>
  <label className="button">Import JSON<input hidden type="file" accept=".json" onChange={async e=>{try{const file=e.target.files?.[0];if(file&&file.size<100000)load(JSON.parse(await file.text()));else note('Choose a file under 100 KB.')}catch{note('Invalid study configuration.')}}}/></label></div>
- {runs.map((r,i)=><button key={i} onClick={()=>load(r)}>{r.name} / {r.at} / {r.build}</button>)}</details>;
+ {runs.map((r,i)=><button key={i} onClick={()=>load(r)}>{r.name} / {r.at||new Date(r.ts*1000).toLocaleString()} / {r.build||r.owner} {r.shared?'· shared':''}</button>)}</details>;
  if(page===14||page===15)return <Diagram s={s} select={select} inspect={inspect} selected={selected} pid={page===15} alarms={alarms}/>;
  if(page===21)return <Replay history={history} selected={selected} select={select} batch={batch}/>;
  if(page===13)return <div className="eng">
@@ -153,7 +168,8 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
  <div className="actions">{['Why is temperature changing?','Hydrogen production change','Power consumption','Active alarms','Sensor errors','Latest study','Equation for hydrogen','Optimal setpoint'].map(q=><button key={q} onClick={()=>ask(q)}>{q}</button>)}</div>
  <p className="answer">{answer(query,s,trend.at(-2),result,last)}</p>
  <button onClick={()=>{edit({...form,kind:'grid',axis:'current_a',axis2:'',low:50,high:350});setPage(16)}}>Prepare current sweep</button></section></div>;
- if(page===25)return <div className="eng"><section className="panel"><h3>Runtime identification</h3><Readings row={{build:status.build,commit:status.commit,version:status.version,built:status.built,model:s.model,source:s.source,ticks:status.ticks,run:s.run_id}}/><a href="/api/health" target="_blank">Service health</a></section>{library}</div>;
+ if(page===25)return <div className="eng"><section className="panel"><h3>Runtime identification</h3><Readings row={{build:status.build,commit:status.commit,version:status.version,built:status.built,model:s.model,source:s.source,ticks:status.ticks,run:s.run_id}}/><a href="/api/health" target="_blank">Service health</a><p>{user.name} · {user.role} · {user.protected?'Local accounts':'Single-user demo'}</p>
+ {user.protected&&user.role==='administrator'&&<a href="/api/accounts/audit" target="_blank">Activity log</a>}</section>{library}</div>;
  if(page===24)return <div className="eng"><section className="panel"><h3>Guided research session</h3><p>Follow the links in order. Return to Guided demo after each action. These exercises share the current simulation.</p>
  {['Open the plant and try the 360° tour','Select and isolate the electrolyzer','Start a new batch in Control room','Enable Flow and follow both product streams','Compare truth and synthetic measurements','Edit target kW and select power control','Check the measured load response','Choose renewable control and change the start hour','Inject a pump fault','Inspect the trip and clear the fault, reset and start','Ask about active alarms','Check stack wear and operating hours','Run a current sweep','Run the constrained search','Inspect the Pareto frontier','Review annual cash flows','Review carbon intensity','Export a simulation report'].map((v,i)=><button className="guide-step" key={i} onClick={()=>setPage([1,1,13,1,2,13,13,19,13,13,23,6,16,18,18,20,20,11][i])}>{i+1}. {v}</button>)}</section></div>;
 

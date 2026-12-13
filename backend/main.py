@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from CoolProp.CoolProp import PropsSI
 from .physics import Parameters, simulate, thermal_step
 from .diagnostics import Diagnostics
-from . import storage, process, research
+from . import storage, process, research, accounts
 from .runtime import identity, release
 
 from .integration import router as integration_router, check_freshness, ASSETS
@@ -116,9 +116,10 @@ async def lifespan(app):
     with contextlib.suppress(asyncio.CancelledError): await task
 
 app=FastAPI(title='VOLTERA Research API',version=RELEASE['version'],lifespan=lifespan,
-    description='Illustrative PEM prototype. No physical control endpoints. All live dashboard data is simulated.')
+    description='Illustrative electrolysis prototype. No physical control endpoints. All live dashboard data is simulated.')
 app.include_router(integration_router)
 app.include_router(research.router)
+app.include_router(accounts.router)
 
 def allowed_origin(scope):
     origin=scope.headers.get('origin')
@@ -129,7 +130,20 @@ def allowed_origin(scope):
 async def local_origin(request: Request, call_next):
     if request.method not in ('GET','HEAD','OPTIONS') and not allowed_origin(request):
         return Response('Origin not allowed',403)
+    path=request.url.path
+    user=accounts.identify(request)
+    public={'/api/version','/api/accounts/login','/api/accounts/me','/api/integration/readings'}
+    if path.startswith('/api/') and path not in public:
+        if not user:
+            return Response('{"detail":"Sign in required"}',401,media_type='application/json')
+        if not accounts.allowed(user,request.method,path):
+            accounts.log(user['name'],path,403)
+            return Response('{"detail":"Role does not allow this action"}',403,media_type='application/json')
     response=await call_next(request)
+    if user and request.method not in ('GET','HEAD','OPTIONS') and path not in public:
+        accounts.log(user['name'],path,response.status_code)
+    if path.startswith('/api/'):
+        response.headers['Cache-Control']='no-store'
     if request.url.path in ('/', '/api/version', '/api/status', '/api/health'):
         response.headers['Cache-Control']='no-store'
     return response
@@ -321,11 +335,14 @@ def report():
 
 @app.websocket('/ws')
 async def stream(ws: WebSocket):
-    if not allowed_origin(ws):
+    if not allowed_origin(ws) or not accounts.identify(ws):
         await ws.close(code=1008); return
     await ws.accept()
     try:
         while True:
+            if not accounts.identify(ws):
+                await ws.close(code=1008)
+                return
             await ws.send_json(status()); await asyncio.sleep(2)
     except (WebSocketDisconnect,RuntimeError): pass
 

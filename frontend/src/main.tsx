@@ -4,4 +4,5 @@ import App from './App';
 import './style.css';
 import './branding.css';
 import './twin.css';
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
+import {Gate} from './Gate';
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Gate><App/></Gate></React.StrictMode>);
