@@ -53,3 +53,9 @@ The plant assistant uses deterministic rules and the current simulation. Existin
 ### Local verification results
 
 The production TypeScript and Vite build completed. All 72 Python tests and two Node orbit tests passed. The Python test client emitted a Starlette deprecation warning. A fresh git archive at 9636059 launched on Windows in a path containing spaces with VOLTERA_PYTHON set. START.bat -NoBrowser installed the locked dependencies, bypassed the occupied port 8000, returned version 0.2.0 on 8001 and exposed 17 simulated channels. The subsequent calibration change was tested in the project environment. Browser interactions and per-control accessibility need separate verification.
+
+## Industrial 3D equipment detail
+
+In 3D Digital Twin, turn Flow off to inspect materials, select EL-101 and use Inspect in 3D or isolate the stack. Rotate to see its end fittings and copper contacts. Check P-101 for motor fins and coupling, CL-101 for the fan guards and H2-101 for vessel straps. The model is procedural and illustrative. Plate count, mounting locations and dimensions are visual approximations. Analog dials use simulated values, including the imposed gas pressure for separators and dryers, model water demand for treatment, coolant temperature for the exchanger, level for the water tank and inventory-derived tank pressure for storage. The needle stops at the scale limit. Use numerical channels for exact values.
+
+Run `node --test frontend/orbit.test.mjs frontend/hardware.test.mjs` after installing frontend dependencies. The hardware test checks finite vertices and normals, bounds, geometry batching and triangle budgets for the added fittings across all 18 assets. It does not measure GPU frame rate or certify visual fidelity.

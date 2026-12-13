@@ -15,15 +15,16 @@ export function CoolingFan({position,running,speed}:{speed:number;position:[numb
 
 export default function PlantEnvironment({simplified=false}:{simplified?:boolean}){
  return <>
-  <Environment resolution={256} frames={1}>
-   <Lightformer position={[0,8,0]} rotation={[Math.PI/2,0,0]} scale={[18,14,1]} intensity={2} color='#dbeef5'/>
-   <Lightformer position={[-10,4,0]} rotation={[0,Math.PI/2,0]} scale={[14,5,1]} intensity={2} color='#edf2ff'/>
+  <Environment resolution={512} frames={1}>
+   <Lightformer position={[0,8,0]} rotation={[Math.PI/2,0,0]} scale={[30,24,1]} intensity={.62} color='#dbeef5'/>
+   {[-6,-2,2,6].map(z=><Lightformer key={z} position={[0,7,z]} rotation={[Math.PI/2,0,0]} scale={[18,.86,1]} intensity={5.1} color="#fffaf3"/>)}
+   <Lightformer position={[-10,4,0]} rotation={[0,Math.PI/2,0]} scale={[14,5,1]} intensity={1.6} color='#edf2ff'/>
    <Lightformer position={[10,3,-8]} scale={[12,3,1]} intensity={1.6} color='#ffe9c9'/>
    {[-1,1].map(side=><group key={side}>
-    <Lightformer position={[0,4,side*12]} rotation={[0,side<0?0:Math.PI,0]} scale={[32,10,1]} intensity={.65} color='#edf1ff'/>
-    {[-8,-4,0,4,8].map(x=><Lightformer key={x} position={[x,3,side*10]} rotation={[0,side<0?0:Math.PI,0]} scale={[1.2,9,1]} intensity={3.4}/>)}
+    <Lightformer position={[0,4,side*12]} rotation={[0,side<0?0:Math.PI,0]} scale={[32,10,1]} intensity={.38} color='#edf1ff'/>
+    {[-8,-4,0,4,8].map(x=><Lightformer key={x} position={[x,3,side*10]} rotation={[0,side<0?0:Math.PI,0]} scale={[1.45,7,1]} intensity={3.8}/>)}
    </group>)}
-   <Lightformer position={[0,-4,0]} rotation={[-Math.PI/2,0,0]} scale={[30,30,1]} intensity={.52} color='#d1c6b4'/>
+   <Lightformer position={[0,-4,0]} rotation={[-Math.PI/2,0,0]} scale={[30,30,1]} intensity={.68} color='#d1c6b4'/>
   </Environment>
   {!simplified&&<>
   <Beam position={[0,-.31,-.7]} size={[17.5,.4,11.2]} color='#70777a'/>
