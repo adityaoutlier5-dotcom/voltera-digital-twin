@@ -88,15 +88,40 @@ function Motor({color,speed}:{color:string;speed:number}){
   <Cylinder horizontal pos={[.09,0,0]} height={.044} radius={.085} color="#40576a"/>
   {[.16,.23,.3].map(r=><mesh key={r} position={[.112,0,0]} rotation={[0,Math.PI/2,0]}><torusGeometry args={[r,.009,6,36]}/><meshStandardMaterial color="#425664"/></mesh>)}
  </group><Cylinder pos={[.25,.65,0]} radius={.32} height={.95} horizontal color={color}/>{Array.from({length:9},(_,i)=><Cylinder key={i} pos={[-.12+i*.09,.65,0]} radius={.35} height={.025} horizontal color='#245384'/>)}<Box pos={[.4,1,0]} size={[.34,.18,.28]} color='#314f60'/><Cylinder pos={[-.55,.65,0]} radius={.42} height={.3} horizontal/><Flange x={-.76} y={.65} radius={.27}/><Cylinder pos={[-.55,1.03,0]} radius={.12} height={.48}/><Box pos={[0,.22,0]} size={[1.5,.27,.95]} color='#345361'/></>;}
-export default function EquipmentModel({alarming,frame,telemetry,asset,selected,onSelect,fault,labels,running}:{alarming:boolean;frame:Frame;telemetry:boolean;asset:Asset,selected:string,onSelect:(id:string)=>void,fault:string,labels:boolean,running:boolean}){
- const active=asset.id===selected,bad=alarming||assetInFault(asset,fault),c=bad?'#e83038':asset.type==='storage'?'#f2f1e9':asset.type==='treatment'?'#4182a0':'#d4d6d5';
- const drive=asset.id==='P-102'?Math.abs(frame.cooling_kw):frame.hydrogen_kg_h*12;
+export default function EquipmentModel({explode,xray,heat,alarming,frame,telemetry,asset,selected,onSelect,fault,labels,running}:{explode:boolean;xray:boolean;heat:boolean;alarming:boolean;frame:Frame;telemetry:boolean;asset:Asset,selected:string,onSelect:(id:string)=>void,fault:string,labels:boolean,running:boolean}){
+ const root=useRef<THREE.Group>(null);
+ useEffect(()=>{
+  if(!root.current)return;
+  const restore:(()=>void)[]=[];
+  root.current.traverse(obj=>{
+   if(!(obj instanceof THREE.Mesh)||!(obj.material instanceof THREE.MeshStandardMaterial))return;
+   const mat=obj.material;
+   if(xray){
+    const opacity=mat.opacity,transparent=mat.transparent,depth=mat.depthWrite;
+    mat.transparent=true;mat.opacity=.32;mat.depthWrite=false;mat.needsUpdate=true;
+    restore.push(()=>{mat.opacity=opacity;mat.transparent=transparent;mat.depthWrite=depth;mat.needsUpdate=true});
+   }
+  });
+  if(explode)for(const part of root.current.children){
+   if(part instanceof THREE.Sprite)continue;
+   const pos=part.position.clone();
+   part.position.x*=1.48;part.position.z*=1.55;part.position.y*=1.36;
+   restore.push(()=>{part.position.copy(pos)});
+  }
+  return()=>restore.forEach(fn=>fn());
+ },[xray,explode,asset]);
+ const thermal=heat&&['stack','cooler','exchanger','storage'].includes(asset.type);
+ const tc=asset.type==='stack'?frame.temperature_c:asset.type==='storage'?frame.tank_c:frame.coolant_c;
+ const active=asset.id===selected,bad=alarming||assetInFault(asset,fault),c=bad?'#e83038':thermal?'#'+new THREE.Color().setHSL(.6*(1-THREE.MathUtils.clamp((tc-20)/65,0,1)),.78,.55).getHexString():asset.type==='storage'?'#f2f1e9':asset.type==='treatment'?'#4182a0':'#d4d6d5';
+ const drive=asset.id==='P-102'?Math.abs(frame.cooling_kw):asset.id==='P-101'?frame.pump_flow_kg_h*.12:frame.hydrogen_kg_h*12;
  const speed=running?Math.min(14,drive):0;
  const small=['valve','meter','detector','vent'].includes(asset.type);
- return <group name={'equipment-'+asset.id} position={asset.pos} onClick={e=>{e.stopPropagation();onSelect(asset.id);}} onPointerOver={e=>{e.stopPropagation();document.body.style.cursor='pointer';}} onPointerOut={()=>document.body.style.cursor='auto'}>
+ return <group ref={root} name={'equipment-'+asset.id} position={asset.pos} onClick={e=>{e.stopPropagation();onSelect(asset.id);}} onPointerOver={e=>{e.stopPropagation();document.body.style.cursor='pointer';}} onPointerOut={()=>document.body.style.cursor='auto'}>
  {bad&&<Beacon height={small?1.3:asset.type==='storage'?4.3:2.6}/>}
  {!small&&<Box pos={[0,.06,0]} size={asset.type==='stack'?[3,.12,2]:[1.9,.12,1.6]} color={active?'#3e4b4c':'#263e4b'}/>}
  {asset.type==='stack'&&<>
+ <mesh position={[0,.41,.78]}><boxGeometry args={[2.6,.04,.02]}/><meshBasicMaterial color="#192b38"/></mesh>
+ {frame.current_a>0&&<mesh position={[-1.3+1.3*frame.current_a/500,.41,.8]}><boxGeometry args={[2.6*frame.current_a/500,.04,.02]}/><meshBasicMaterial color="#adf466"/></mesh>}
  {[-1,1].flatMap(k=>[-1,1].map(j=><group key={k+','+j}>
   <Cylinder horizontal pos={[0,1.12+j*.53,k*.6]} radius={.026} height={3.04} color="#929da4"/>
   {[-1,1].map(end=><mesh key={end} position={[1.475*end,1.12+j*.53,k*.6]} rotation={[0,0,Math.PI/2]}><cylinderGeometry args={[.058,.058,.065,6]}/><meshStandardMaterial color="#59646e" metalness={.84} roughness={.27}/></mesh>)}
@@ -109,13 +134,13 @@ export default function EquipmentModel({alarming,frame,telemetry,asset,selected,
  {asset.type==='pump'&&<Motor speed={speed} color='#205694'/>}
  {asset.type==='compressor'&&<><Motor speed={speed} color='#385b81'/>{[-.5,.5].map(x=><group key={x}><Cylinder pos={[x,1.25,-.28]} height={.75} radius={.24} color={c}/>{[1.1,1.3,1.5].map(y=><Ring key={y} pos={[x,y,-.28]} radius={.25}/>)}<Gauge pos={[x,1.75,-.28]}/></group>)}<Cylinder pos={[0,1.8,-.28]} height={1.35} radius={.065} horizontal color='#bcc6ca'/></>}
  {asset.type==='cabinet'&&<><Box pos={[0,.9,0]} size={[1.35,1.8,.7]} color={c}/>{[-.35,.35].map(x=><group key={x}><Box pos={[x,.92,.36]} size={[.62,1.55,.025]} color='#eeede6'/><Box pos={[x+.2,.9,.39]} size={[.03,.24,.025]} color='#263f4d'/>{[.3,.4,.5].map(y=><Box key={y} pos={[x,y,.39]} size={[.42,.035,.015]} color='#284250'/>)}</group>)}<Box pos={[-.35,1.4,.39]} size={[.38,.25,.025]} color='#173842'/><Face id={asset.id} display={frame.stack_power_kw.toFixed(2)+' kW'} pos={[-.35,1.4,.406]} width={.36}/></>}
- {asset.type==='valve'&&<><Cylinder radius={.16} height={.52} horizontal color={c}/>{[-.3,.3].map(x=><Flange key={x} x={x} y={0} radius={.2}/>)}<Cylinder pos={[0,.25,0]} radius={.035} height={.5}/><Ring pos={[0,.52,0]} radius={.22} color='#eab35a'/><Box pos={[0,.52,0]} size={[.42,.025,.035]} color='#eab35a'/></>}
+ {asset.type==='valve'&&<><Cylinder radius={.16} height={.52} horizontal color={c}/>{[-.3,.3].map(x=><Flange key={x} x={x} y={0} radius={.2}/>)}<Cylinder pos={[0,.25,0]} radius={.035} height={.5}/><group rotation={[0,frame.valve_pct*Math.PI/200,0]}><Ring pos={[0,.52,0]} radius={.22} color='#eab35a'/><Box pos={[0,.52,0]} size={[.42,.025,.035]} color='#eab35a'/></group></>}
  {asset.type==='meter'&&<><Cylinder radius={.1} height={.55} horizontal/>{[-.3,.3].map(x=><Flange key={x} x={x} y={0} radius={.16}/>)}<Cylinder pos={[0,.2,0]} radius={.035} height={.4}/><Box pos={[0,.48,0]} size={[.34,.28,.2]} color={c}/><Face id={asset.id} display={asset.id==='FT-101'?frame.water_kg_h.toFixed(2)+' kg/h':frame.pressure_bar.toFixed(1)+' bar'} pos={[0,.48,.104]} width={.31}/></>}
  {asset.type==='detector'&&<><Cylinder pos={[0,.9,0]} radius={.045} height={1.8}/><Box pos={[0,.1,0]} size={[.36,.2,.36]}/><Box pos={[0,1.8,0]} size={[.33,.42,.23]} color={c}/><Cylinder pos={[0,2.12,0]} radius={.11} height={.2} color={bad?'#fb745a':'#b9e975'}/><Face id={asset.id} display={frame.hydrogen_concentration_pct.toFixed(2)+' %'} pos={[0,1.8,.12]} width={.29}/></>}
  {asset.type==='vent'&&<><Cylinder pos={[0,1.7,0]} radius={.1} height={3.4} color={c}/><Cylinder pos={[.2,3.35,0]} radius={.1} height={.42} horizontal color={c}/><Box pos={[0,.08,0]} size={[.65,.16,.65]} color='#496372'/></>}
  {active&&<mesh position={[0,small?-.1:.14,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[small?.45:1.15,small?.49:1.2,48]}/><meshBasicMaterial color={bad?'#ff8466':'#b4e875'} transparent opacity={.85}/></mesh>}
  {telemetry&&!labels&&['TK-101','EL-101','H2-101'].includes(asset.id)&&
-  <AssetLabel asset={asset} active bad={bad} reading={asset.id==='EL-101'?frame.temperature_c.toFixed(1)+' '+String.fromCharCode(176)+'C':asset.id==='TK-101'?frame.water_level_pct.toFixed(2)+' %':(frame.hydrogen_total_kg*1000).toFixed(1)+' g'}
+  <AssetLabel asset={asset} active bad={bad} reading={asset.id==='EL-101'?frame.temperature_c.toFixed(1)+' '+String.fromCharCode(176)+'C':asset.id==='TK-101'?frame.water_level_pct.toFixed(2)+' %':(frame.stored_kg*1000).toFixed(1)+' g'}
    position={[0,asset.id==='EL-101'?2.8:asset.id==='TK-101'?3.6:4.6,0]}/>}
  {labels&&<AssetLabel asset={asset} active={active} bad={bad} position={[0,small?.8:.2,small?.45:1.05]}/>}
  </group>;
@@ -130,7 +155,7 @@ function AssetLabel({asset,active,bad,position,reading}:{reading?:string;asset:A
   ctx.fillStyle=reading?'#0c202deb':active?'#263e30':'#10232e';ctx.strokeStyle=reading&&!bad?serviceColors[asset.service]:bad?'#f38b70':active?'#b2d980':'#526d79';ctx.lineWidth=5;
   ctx.beginPath();ctx.roundRect(4,4,504,canvas.height-8,16);ctx.fill();ctx.stroke();
   ctx.fillStyle=bad?'#f38b70':serviceColors[asset.service];ctx.beginPath();ctx.arc(38,active?58:56,9,0,Math.PI*2);ctx.fill();
-  ctx.font='600 44px Segoe UI, sans-serif';ctx.fillStyle=reading?serviceColors[asset.service]:active?'#d5edb3':'#d6e3e9';const caption=asset.id==='TK-101'?'WATER':asset.id==='EL-101'?'STACK':'H2 MADE';
+  ctx.font='600 44px Segoe UI, sans-serif';ctx.fillStyle=reading?serviceColors[asset.service]:active?'#d5edb3':'#d6e3e9';const caption=asset.id==='TK-101'?'WATER':asset.id==='EL-101'?'STACK':'H2 STORED';
   ctx.fillText(reading?caption+'  /  '+asset.id:asset.id,65,active?74:72,420);
   if(active){ctx.font=reading?'bold 58px Segoe UI':'28px Segoe UI';ctx.fillStyle='#e6faff';ctx.fillText(reading||asset.name,reading?64:26,148,430);}
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;return map;

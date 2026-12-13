@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 export type SensorEvent={id:number;tag:string;asset:string;origin:string;message:string;opened:number;cleared:number|null;acknowledged:number|null};
-type Channel={minimum:number;maximum:number;stale_after_s:number;monitored?:boolean;alarm_high?:number;alarm_low?:number;id:string;label:string;asset_id:string;quality:string;value:number|null;unit:string;origin:string|null;age_s:number|null;source:string|null};
+type Channel={timestamp:number|null;minimum:number;maximum:number;stale_after_s:number;monitored?:boolean;alarm_high?:number;alarm_low?:number;id:string;label:string;asset_id:string;quality:string;value:number|null;unit:string;origin:string|null;age_s:number|null;source:string|null};
 export function useBridge(){
  const [session,setSession]=useState(''),[events,setEvents]=useState<SensorEvent[]>([]);
  const [channels,setChannels]=useState<Channel[]>([]);
@@ -36,17 +36,23 @@ export function useBridge(){
  }
  return {session,setSession,events,channels,info,setInfo,error,enabled,acknowledge};
 }
-export default function SensorBridge({bridge,selected,onSelect}:{bridge:ReturnType<typeof useBridge>;selected?:string;onSelect:(id:string)=>void}){
+export default function SensorBridge({frame,bridge,selected,onSelect}:{frame:Record<string,any>;bridge:ReturnType<typeof useBridge>;selected?:string;onSelect:(id:string)=>void}){
  const {session,setSession,channels,info,setInfo,error,enabled}=bridge;
  const [token,setToken]=useState('');
+ function residual(c:Channel){
+  const m=frame.sensors?.find((v:any)=>v.tag===c.id&&v.asset===c.asset_id&&v.unit===c.unit);
+  const value=m&&frame[m.metric];
+  if(!c.timestamp||c.value===null||c.quality!=='good'||!Number.isFinite(value)||Math.abs(c.timestamp-frame.timestamp)>3)return '—';
+  return +(c.value-value).toPrecision(5)+' '+c.unit;
+ }
  const shown=channels.filter(c=>!selected||selected===c.asset_id);
  return <section className="panel bridge"><div className="panel-heading"><div><span className="eyebrow">EXTERNAL DATA · READ ONLY</span><h3>{selected?'Sensor links · '+selected:'Sensor connections'}</h3><p>{info}</p></div>
  {session&&<button onClick={()=>{setSession('');setInfo('Disconnected');}}>Disconnect</button>}</div>
  {error&&<p role="alert" className="message error">{error}</p>}
  {!session&&enabled&&<form className="actions" onSubmit={e=>{e.preventDefault();setSession(token);setToken('');}}><input required type="password" autoComplete="off" placeholder="Local bridge token" aria-label="Local bridge token" value={token} onChange={e=>setToken(e.target.value)}/><button>Read sensors</button></form>}
- {session&&<><p>Device calibration unverified. Test samples are marked commissioning. Simulation runs separately.</p>
+ {session&&<><p>Device calibration unverified. Test samples are marked commissioning. Δ shows external minus simulated truth for matching tags, assets and units within 3 s of wall time. Independent simulation clocks may differ.</p>
  {!!shown.length&&<LimitEditor key={selected||"all"} rows={shown} session={session}/>}
- {!shown.length?<p>No readings mapped to this selection.</p>:<div className="table-wrap"><table><thead><tr>{['Asset','Tag','Signal','Reading','Quality','Alarm limits','Age','Origin','Source'].map(v=><th key={v}>{v}</th>)}</tr></thead><tbody>{shown.map(c=><tr key={c.id}><td><button onClick={()=>onSelect(c.asset_id)}>{c.asset_id}</button></td><td>{c.id}</td><td>{c.label}</td><td>{c.value===null?'—':c.value.toLocaleString(undefined,{maximumSignificantDigits:6})+' '+c.unit}</td><td style={{color:c.value===null?'#efb077':'#78e0b0'}}>{c.quality}</td><td>{c.monitored?[(c.alarm_low??"—"),(c.alarm_high??"—")].join(" / "):"Off"}</td><td>{c.age_s===null?'—':Math.floor(c.age_s)+' s'}</td><td>{c.origin||'—'}</td><td>{c.source||'—'}</td></tr>)}</tbody></table></div>}</>}
+ {!shown.length?<p>No readings mapped to this selection.</p>:<div className="table-wrap"><table><thead><tr>{['Asset','Tag','Signal','Reading','Δ vs model','Quality','Alarm limits','Age','Origin','Source'].map(v=><th key={v}>{v}</th>)}</tr></thead><tbody>{shown.map(c=><tr key={c.id}><td><button onClick={()=>onSelect(c.asset_id)}>{c.asset_id}</button></td><td>{c.id}</td><td>{c.label}</td><td>{c.value===null?'—':c.value.toLocaleString(undefined,{maximumSignificantDigits:6})+' '+c.unit}</td><td>{residual(c)}</td><td style={{color:c.value===null?'#efb077':'#78e0b0'}}>{c.quality}</td><td>{c.monitored?[(c.alarm_low??"—"),(c.alarm_high??"—")].join(" / "):"Off"}</td><td>{c.age_s===null?'—':Math.floor(c.age_s)+' s'}</td><td>{c.origin||'—'}</td><td>{c.source||'—'}</td></tr>)}</tbody></table></div>}</>}
  </section>;
 }
 

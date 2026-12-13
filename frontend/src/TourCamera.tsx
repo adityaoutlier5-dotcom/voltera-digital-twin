@@ -60,3 +60,36 @@ export function TourCamera({asset,model,plan,speed,home,tools,dial,stop}:Props){
  return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={.11}
   onStart={()=>{remaining.current=0;stop();}} maxPolarAngle={Math.PI/2-.025}/>;
 }
+
+export function WalkCamera(){
+ const {camera,gl}=useThree();
+ const keys=useRef(new Set<string>());
+ const yaw=useRef(0),pitch=useRef(0);
+ useLayoutEffect(()=>{
+  const el=gl.domElement;
+  camera.position.set(0,1.65,3.6);
+  const down=(e:KeyboardEvent)=>{
+   if((e.target as HTMLElement)?.closest('input,select,textarea')||e.ctrlKey||e.metaKey)return;
+   if(['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)){
+    e.preventDefault();keys.current.add(e.code);
+   }
+  };
+  const up=(e:KeyboardEvent)=>keys.current.delete(e.code);
+  const reset=()=>keys.current.clear();
+  const look=(e:PointerEvent)=>{if(e.buttons===1){yaw.current-=e.movementX*.005;pitch.current=THREE.MathUtils.clamp(pitch.current-e.movementY*.004,-1.2,1.2);}};
+  el.addEventListener('pointermove',look);
+  window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',reset);
+  return()=>{el.removeEventListener('pointermove',look);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',reset);};
+ },[camera,gl]);
+ useFrame((_,dt)=>{
+  const held=(k:string)=>Number(keys.current.has(k)),d=Math.min(.1,dt);
+  yaw.current+=1.5*d*(held('ArrowLeft')-held('ArrowRight'));
+  camera.rotation.set(pitch.current,yaw.current,0,'YXZ');
+  const forward=(held('KeyW')+held('ArrowUp')-held('KeyS')-held('ArrowDown'))*d*2;
+  const side=(held('KeyD')-held('KeyA'))*d*2;
+  const c=Math.cos(yaw.current),s=Math.sin(yaw.current);
+  camera.position.x=THREE.MathUtils.clamp(camera.position.x+c*side-s*forward,-8.2,8.2);
+  camera.position.z=THREE.MathUtils.clamp(camera.position.z-s*side-c*forward,-5.8,4.3);
+ });
+ return null;
+}

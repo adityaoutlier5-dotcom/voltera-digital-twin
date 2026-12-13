@@ -21,7 +21,7 @@ def frontend_current(front=FRONT):
     try:
         manifest = json.loads((front / "dist/build.json").read_text(encoding="utf8"))
         files = {"package.json", "package-lock.json", "index.html", "vite.config.ts",
-                 "tsconfig.json", "stamp.mjs", "dist/index.html"}
+                 "tsconfig.json", "stamp.mjs", "dist/index.html", "dist/built.json"}
         files.update(p.relative_to(front).as_posix() for p in (front / "src").rglob("*") if p.is_file())
         if not isinstance(manifest, dict) or not files.issubset(manifest):
             return False
@@ -68,3 +68,23 @@ def active_url():
         if candidate in PORTS and matches(candidate, expected):
             return f"http://127.0.0.1:{candidate}"
     raise RuntimeError("No matching VOLTERA server. Run START_VOLTERA.bat in this folder.")
+
+
+def release():
+    import subprocess
+    import re
+    commit = 'unknown'
+    try:
+        if (ROOT/'.git').exists():
+            rev = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=2,text=True)
+        else:
+            rev = (ROOT/'REVISION').read_text().strip()
+        if re.fullmatch('[0-9a-f]{40}',rev.strip()):
+            commit = rev[:12]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        built = json.loads((FRONT/'dist/built.json').read_text())['built']
+    except (OSError, ValueError, KeyError):
+        built = 'unknown'
+    return dict(commit=commit, built=built, version='0.2.0')

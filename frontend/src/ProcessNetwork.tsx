@@ -31,7 +31,7 @@ function FlowPipe({points,color,running,rate=0,overlay=false}:{rate?:number;poin
   return path;
  },[points]);
  const particles=useRef<THREE.Group>(null),phase=useRef(0);
- useFrame((_,delta)=>{if(running&&rate>0)phase.current=(phase.current+Math.min(delta,.08)*(.35+2*Math.sqrt(rate))/curve.getLength())%1;particles.current?.children.forEach((p,i)=>p.position.copy(curve.getPoint((phase.current+i/4)%1)));});
+ useFrame((_,delta)=>{if(running&&rate>0)phase.current=(phase.current+Math.min(delta,.08)*(3*rate)/curve.getLength())%1;particles.current?.children.forEach((p,i)=>p.position.copy(curve.getPoint((phase.current+i/4)%1)));});
  return <group><mesh castShadow><tubeGeometry args={[curve,160,.067,14,false]}/><meshStandardMaterial color={overlay?color:color==='#b6935e'?'#313133':'#d7d9d8'} metalness={.83} roughness={.23}/></mesh>
  {points.slice(1).map((pt,i)=>{
    const from=new THREE.Vector3(...points[i]),to=new THREE.Vector3(...pt);
@@ -46,7 +46,7 @@ function FlowPipe({points,color,running,rate=0,overlay=false}:{rate?:number;poin
 }
 export default function ProcessNetwork({service,running,overlay,frame}:{frame:Frame;overlay:boolean;service:Service|'All';running:boolean}){
  // Particle travel is a visual scale, not computed pipe velocity.
- const rates={Hydrogen:frame.hydrogen_kg_h,Oxygen:frame.oxygen_kg_h/8,Water:frame.water_kg_h/9,Utilities:Math.abs(frame.cooling_kw)/10};
+ const rates={Hydrogen:frame.hydrogen_kg_h,Oxygen:frame.oxygen_kg_h/8,Water:frame.water_kg_h/9,Utilities:frame.cooling_l_min/40};
  return <>{routes.filter(r=>service==='All'||r.service===service).map((r,i)=><FlowPipe rate={rates[r.service]} key={i} overlay={overlay} points={r.points} color={serviceColors[r.service]} running={running}/>)}
- {(service==='All'||service==='Utilities')&&<FlowPipe points={[[1.7,.25,-4],[1.7,.25,-2.7],[-.8,.25,-2.7],[-.8,.25,-1.1],[-.8,1.95,-1.1],[-.8,1.95,0]]} color='#b6935e' running={false}/>}</>;
+ {(service==='All'||service==='Utilities')&&<FlowPipe points={[[1.7,.25,-4],[1.7,.25,-2.7],[-.8,.25,-2.7],[-.8,.25,-1.1],[-.8,1.95,-1.1],[-.8,1.95,0]]} color='#b6935e' overlay={overlay} rate={frame.stack_power_kw/35} running={running}/>}</>;
 }

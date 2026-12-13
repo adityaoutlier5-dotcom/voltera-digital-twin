@@ -1,2 +1,4 @@
 frontend/dist/** -text linguist-generated=true
 frontend/dist/assets/** -diff
+
+REVISION export-subst

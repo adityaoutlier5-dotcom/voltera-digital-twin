@@ -13,6 +13,8 @@ function hash(path){
  return createHash('sha256').update(normalized).digest('hex');
 }
 const source=[...files('src'),'index.html','package.json','package-lock.json','vite.config.ts','tsconfig.json','stamp.mjs'];
-const output=['dist/index.html',...files('dist/assets')];
+writeFileSync('dist/index.html',readFileSync('dist/index.html','utf8').replace(/\r+\n/g,'\n'));
+writeFileSync('dist/built.json',JSON.stringify({built:new Date().toISOString()})+'\n');
+const output=['dist/index.html','dist/built.json',...files('dist/assets')];
 const manifest=Object.fromEntries([...source,...output].sort().map(f=>[f,hash(f)]));
 writeFileSync('dist/build.json',JSON.stringify(manifest,null,2)+'\n');

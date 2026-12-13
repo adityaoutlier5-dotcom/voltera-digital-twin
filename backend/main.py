@@ -3,19 +3,21 @@ import asyncio, contextlib, csv, io, json, math, os, secrets, time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Header, Request
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, Query, HTTPException, WebSocket, WebSocketDisconnect, Header, Request
+from fastapi.responses import FileResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 from CoolProp.CoolProp import PropsSI
 from .physics import Parameters, simulate, thermal_step
 from .diagnostics import Diagnostics
 from . import storage, process, research
-from .runtime import identity
+from .runtime import identity, release
 
 from .integration import router as integration_router, check_freshness, ASSETS
 
 VERSION = identity()
+RELEASE = release()
+STARTED = time.monotonic()
 parameters=Parameters()
 diagnostics=Diagnostics()
 state={'running':True,'fault':'none','snapshot':None,'ticks':0,'thermal_limit':False}
@@ -113,7 +115,7 @@ async def lifespan(app):
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError): await task
 
-app=FastAPI(title='VOLTERA Research API',version='0.1.0',lifespan=lifespan,
+app=FastAPI(title='VOLTERA Research API',version=RELEASE['version'],lifespan=lifespan,
     description='Illustrative PEM prototype. No physical control endpoints. All live dashboard data is simulated.')
 app.include_router(integration_router)
 app.include_router(research.router)
@@ -128,15 +130,33 @@ async def local_origin(request: Request, call_next):
     if request.method not in ('GET','HEAD','OPTIONS') and not allowed_origin(request):
         return Response('Origin not allowed',403)
     response=await call_next(request)
-    if request.url.path in ('/', '/api/version', '/api/status'):
+    if request.url.path in ('/', '/api/version', '/api/status', '/api/health'):
         response.headers['Cache-Control']='no-store'
     return response
 
 @app.get('/api/version')
 def version(): return VERSION
 
+@app.get('/api/health')
+def health():
+    return {**VERSION, **RELEASE, 'uptime_s':round(time.monotonic()-STARTED,2),
+            'running':state['running'], 'ticks':state['ticks'],
+            'last_sample':(state.get('snapshot') or {}).get('timestamp')}
+
+@app.get('/api/records')
+def records(start:float=Query(0,ge=0,le=1e11), end:float=Query(1e11,ge=0,le=1e11),
+            run:str=Query('',max_length=64), faults:bool=False, limit:int=Query(180,ge=1,le=500)):
+    if start>end:
+        raise HTTPException(422,'Invalid time range')
+    return storage.search(start,end,run,faults,limit)
+
+@app.get('/api/records/backup')
+def backup():
+    return StreamingResponse(storage.backup(),media_type='application/x-ndjson',
+        headers={'Content-Disposition':'attachment; filename=simulation.ndjson','Cache-Control':'no-store'})
+
 @app.get('/api/status')
-def status(): return {**{k:v for k,v in state.items() if not k.startswith('_')},'build':VERSION['build'],'parameters':parameters.model_dump(),'external_samples':len(external)}
+def status(): return {**RELEASE,**{k:v for k,v in state.items() if not k.startswith('_')},'build':VERSION['build'],'parameters':parameters.model_dump(),'external_samples':len(external)}
 
 @app.get('/api/history')
 def history(limit: int=300): return storage.history(max(1,min(limit,5000)))
