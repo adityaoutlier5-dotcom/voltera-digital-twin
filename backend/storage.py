@@ -1,4 +1,4 @@
-import json, sqlite3
+import json, sqlite3, os
 from pathlib import Path
 DB = Path(__file__).resolve().parent / 'voltera.sqlite3'
 
@@ -11,7 +11,8 @@ def connect():
 def save(row):
     with connect() as con:
         con.execute('INSERT INTO telemetry(timestamp,payload) VALUES (?,?)',(row['timestamp'],json.dumps(row)))
-        con.execute('DELETE FROM telemetry WHERE id <= (SELECT MAX(id)-100000 FROM telemetry)')
+        con.execute('DELETE FROM telemetry WHERE id <= (SELECT MAX(id)-? FROM telemetry)',
+                    (2500 if os.getenv('RENDER') or os.getenv('VOLTERA_CLOUD_ORIGIN') else 100000,))
 
 def history(limit=300):
     with connect() as con:

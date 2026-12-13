@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import FastAPI, Query, HTTPException, WebSocket, WebSocketDisconnect, Header, Request
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
 from CoolProp.CoolProp import PropsSI
 from .physics import Parameters, simulate, thermal_step
@@ -121,8 +122,21 @@ app.include_router(integration_router)
 app.include_router(research.router)
 app.include_router(accounts.router)
 
+CLOUD = bool(os.getenv('RENDER') or os.getenv('VOLTERA_CLOUD_ORIGIN'))
+CLOUD_ORIGINS = {url.rstrip('/') for url in
+    (os.getenv('VOLTERA_CLOUD_ORIGIN',''), os.getenv('RENDER_EXTERNAL_URL',''))
+    if url.startswith('https://')}
+PUBLIC_DEMO = {'/api/accounts/me','/api/health','/api/version','/api/status','/api/history',
+    '/api/reference','/api/diagnostics','/api/integration/status','/api/report','/api/export',
+    '/api/records','/api/properties','/api/simulate','/api/config','/api/demo','/api/batch',
+    '/api/operation','/api/research/study','/api/research/calibrate','/api/import-csv'}
+demo_guest = dict(name='Public demo',role='operator',protected=False,cloud=True)
+study_slot = asyncio.Semaphore(1)
+
 def allowed_origin(scope):
     origin=scope.headers.get('origin')
+    if CLOUD:
+        return origin is None or origin in CLOUD_ORIGINS
     port=scope.url.port or 80
     return origin is None or origin in {f'http://{host}:{p}' for host in ('localhost','127.0.0.1') for p in (port,5173)}
 
@@ -131,6 +145,20 @@ async def local_origin(request: Request, call_next):
     if request.method not in ('GET','HEAD','OPTIONS') and not allowed_origin(request):
         return Response('Origin not allowed',403)
     path=request.url.path
+    if CLOUD and path.startswith('/api/'):
+        from fastapi.responses import JSONResponse
+        if path not in PUBLIC_DEMO:
+            return JSONResponse({'detail':'Local workstation only'},403)
+        if path=='/api/accounts/me':
+            return JSONResponse(demo_guest,headers={'Cache-Control':'no-store'})
+        if path in {'/api/research/study','/api/research/calibrate'}:
+            if study_slot.locked():
+                return JSONResponse({'detail':'A study is in progress. Retry shortly.'},429)
+            async with study_slot:
+                return await call_next(request)
+        response=await call_next(request)
+        response.headers['Cache-Control']='no-store'
+        return response
     user=accounts.identify(request)
     public={'/api/version','/api/accounts/login','/api/accounts/me','/api/integration/readings'}
     if path.startswith('/api/') and path not in public:
@@ -147,6 +175,10 @@ async def local_origin(request: Request, call_next):
     if request.url.path in ('/', '/api/version', '/api/status', '/api/health'):
         response.headers['Cache-Control']='no-store'
     return response
+
+if CLOUD:
+    app.add_middleware(CORSMiddleware,allow_origins=list(CLOUD_ORIGINS),
+        allow_methods=['GET','POST','PUT'],allow_headers=['Content-Type'],expose_headers=['Content-Disposition'])
 
 @app.get('/api/version')
 def version(): return VERSION
@@ -173,7 +205,7 @@ def backup():
 def status(): return {**RELEASE,**{k:v for k,v in state.items() if not k.startswith('_')},'build':VERSION['build'],'parameters':parameters.model_dump(),'external_samples':len(external)}
 
 @app.get('/api/history')
-def history(limit: int=300): return storage.history(max(1,min(limit,5000)))
+def history(limit: int=300): return storage.history(max(1,min(limit,500 if CLOUD else 5000)))
 
 @app.post('/api/simulate')
 def simulation(p: Parameters):
@@ -315,14 +347,17 @@ async def import_csv(request: Request):
         samples=[Sample(**row) for row in rows]
         for s in samples: validate_sample(s)
         # Offline imports stay separate from live demo, no credentials needed.
-        external.extend([{**s.model_dump(),'source':'CSV / '+s.source} for s in samples]); del external[:-5000]
-        return {'accepted':len(samples),'samples':external[-len(samples):],'notice':'Offline imported data; not live or plant-verified.'}
+        imported=[{**s.model_dump(),'source':'CSV / '+s.source} for s in samples]
+        if not CLOUD:
+            external.extend(imported)
+            del external[:-5000]
+        return {'accepted':len(samples),'samples':imported,'notice':'Offline imported data; not live or plant-verified.'}
     except HTTPException: raise
     except Exception as e: raise HTTPException(422,str(e))
 
 @app.get('/api/export')
 def export():
-    rows=storage.history(5000); out=io.StringIO()
+    rows=storage.history(500 if CLOUD else 5000); out=io.StringIO()
     if rows:
         keys=list(dict.fromkeys(k for row in rows for k,v in row.items() if not isinstance(v,(list,dict))))
         writer=csv.DictWriter(out,fieldnames=keys,extrasaction='ignore');writer.writeheader();writer.writerows(rows)
