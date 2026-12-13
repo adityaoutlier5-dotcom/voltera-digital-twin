@@ -3,7 +3,7 @@ import {useFrame,useThree} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import type {OrbitControls as Controls} from 'three-stdlib';
 import * as THREE from 'three';
-import {fitDistance,heading,turn} from './orbitMath';
+import {fitDistance,heading,turn,stageFit} from './orbitMath';
 import type {Asset} from './plantCatalog';
 
 export type CameraTools={rotate:(degrees:number)=>void;zoom:(scale:number)=>void};
@@ -22,9 +22,12 @@ export function TourCamera({asset,model,plan,speed,home,tools,dial,stop}:Props){
   const obj=model|| (asset&&scene.getObjectByName('equipment-'+asset.id));
   const bounds=obj?new THREE.Box3().setFromObject(obj):new THREE.Box3(new THREE.Vector3(-8.75,-.5,-6.3),new THREE.Vector3(8.75,4,4.9));
   const center=bounds.getCenter(new THREE.Vector3()),extent=bounds.getSize(new THREE.Vector3());
-  const pitch=plan?Math.PI/2-.001:asset?.28:.415;
+  const pitch=plan?Math.PI/2-.001:asset?.28:.37;
   const radius=Math.hypot(extent.x,extent.z)/2;
-  const fit=fitDistance(radius,extent.y/2,size.width/Math.max(1,size.height),pitch);
+  const aspect=size.width/Math.max(1,size.height);
+  const stage=!plan&&!obj?stageFit(radius,extent.y/2,aspect,pitch):null;
+  const fit=stage?.distance??fitDistance(radius,extent.y/2,aspect,pitch);
+  if(stage)center.y-=stage.shift;
   const key=[asset?.id,plan,home].join('/');
   const prev=last.current;
   c.minDistance=asset?.38:1.5;

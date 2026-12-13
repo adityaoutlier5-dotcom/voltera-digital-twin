@@ -1,3 +1,4 @@
+import {brushed} from './hardware';
 import type {Frame} from './BatchBar';
 import {useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
@@ -32,14 +33,14 @@ function FlowPipe({points,color,running,rate=0,overlay=false}:{rate?:number;poin
  },[points]);
  const particles=useRef<THREE.Group>(null),phase=useRef(0);
  useFrame((_,delta)=>{if(running&&rate>0)phase.current=(phase.current+Math.min(delta,.08)*(3*rate)/curve.getLength())%1;particles.current?.children.forEach((p,i)=>p.position.copy(curve.getPoint((phase.current+i/4)%1)));});
- return <group><mesh castShadow><tubeGeometry args={[curve,160,.067,14,false]}/><meshStandardMaterial color={overlay?color:color==='#b6935e'?'#313133':'#d7d9d8'} metalness={.83} roughness={.23}/></mesh>
+ return <group><mesh castShadow><tubeGeometry args={[curve,160,.067,14,false]}/><meshStandardMaterial color={overlay?color:color==='#b6935e'?'#313133':'#d7d9d8'} metalness={overlay?.38:.89} roughnessMap={brushed} roughness={.31}/></mesh>
  {points.slice(1).map((pt,i)=>{
    const from=new THREE.Vector3(...points[i]),to=new THREE.Vector3(...pt);
    if(from.distanceTo(to)<1.1)return null;
    const direction=to.clone().sub(from).normalize();
    return <group key={i} position={from.lerp(to,.48)} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),direction)}>
     <mesh><cylinderGeometry args={[.072,.072,.22,16]}/><meshStandardMaterial color={color}/></mesh>
-    {[-.14,.14].map(y=><mesh key={y} position={[0,y,0]}><cylinderGeometry args={[.092,.092,.04,16]}/><meshStandardMaterial color="#777d82" metalness={.78} roughness={.27}/></mesh>)}
+    {[-.14,.14].map(y=><mesh key={y} position={[0,y,0]}><cylinderGeometry args={[.092,.092,.04,16]}/><meshStandardMaterial color={color===serviceColors.Utilities?"#d98f58":"#858b92"} metalness={.88} roughness={.27}/></mesh>)}
    </group>;
  })}
  <group ref={particles} visible={overlay&&rate>0}>{[0,1,2,3].map(i=><mesh key={i}><sphereGeometry args={[.099,12,10]}/><meshBasicMaterial color="#f6fff9"/></mesh>)}</group></group>;

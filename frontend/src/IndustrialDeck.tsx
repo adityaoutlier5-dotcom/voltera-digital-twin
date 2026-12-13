@@ -9,11 +9,16 @@ export function IndustrialDeck({bare}:{bare:boolean}){
   let seed=83;
   for(let i=0;i<pixels.data.length;i+=4){
    seed=(1664525*seed+1013904223)>>>0;
-   const v=163+seed/4294967296*31;
+   const x=i/4%512,y=Math.floor(i/2048);
+   const v=123+seed/4294967296*33+3*Math.sin(x*.062+y*.03)+2*Math.sin(y*.14);
    pixels.data.set([v,v+1,v-2,255],i);
   }
   ctx.putImageData(pixels,0,0);
-  ctx.strokeStyle='#858785';ctx.lineWidth=2;ctx.strokeRect(0,0,512,512);
+  ctx.strokeStyle='#64686a';ctx.lineWidth=3;ctx.strokeRect(0,0,512,512);
+  ctx.strokeStyle='#adb2b0';ctx.lineWidth=1;ctx.strokeRect(2,2,508,508);
+  for(const x of [13,499])for(const y of [13,499]){
+   ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fillStyle='#535a5f';ctx.fill();
+  }
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
   map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(7,4);map.anisotropy=4;return map;
  },[]);

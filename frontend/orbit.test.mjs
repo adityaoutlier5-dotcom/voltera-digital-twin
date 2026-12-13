@@ -29,3 +29,23 @@ test('full orbit keeps deck and equipment bounds inside the viewport',()=>{
   }
  }
 });
+
+import {stageFit} from './src/orbitMath.ts';
+test('overview centres the projected plant and clears overlays on phone and desktop',()=>{
+ for(const aspect of [.57,.8,1,1.5,1.9,2.4,3.2]){
+  const camera=new PerspectiveCamera(43,aspect,.1,1000);
+  const angle=.37;
+  const {shift,distance}=stageFit(Math.hypot(8.75,5.6),2.25,aspect,angle);
+  let maxX=0;
+  for(let i=0;i<360;i++){
+   camera.position.setFromSphericalCoords(distance,Math.PI/2-angle,i*Math.PI/180);
+   camera.lookAt(0,0,0);camera.updateMatrixWorld();
+   for(const x of [-8.75,8.75])for(const y of [-2.25,2.25])for(const z of [-5.6,5.6]){
+    const v=new Vector3(x,y+shift,z).project(camera);
+    maxX=Math.max(maxX,Math.abs(v.x));
+    assert.ok(Math.abs(v.x)<.926 && Math.abs(v.y)<.736);
+   }
+  }
+  if(aspect<=1.9)assert.ok(maxX>.59);
+ }
+});

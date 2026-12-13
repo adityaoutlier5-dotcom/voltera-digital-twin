@@ -59,3 +59,13 @@ The production TypeScript and Vite build completed. All 72 Python tests and two 
 In 3D Digital Twin, turn Flow off to inspect materials, select EL-101 and use Inspect in 3D or isolate the stack. Rotate to see its end fittings and copper contacts. Check P-101 for motor fins and coupling, CL-101 for the fan guards and H2-101 for vessel straps. The model is procedural and illustrative. Plate count, mounting locations and dimensions are visual approximations. Analog dials use simulated values, including the imposed gas pressure for separators and dryers, model water demand for treatment, coolant temperature for the exchanger, level for the water tank and inventory-derived tank pressure for storage. The needle stops at the scale limit. Use numerical channels for exact values.
 
 Run `node --test frontend/orbit.test.mjs frontend/hardware.test.mjs` after installing frontend dependencies. The hardware test checks finite vertices and normals, bounds, geometry batching and triangle budgets for the added fittings across all 18 assets. It does not measure GPU frame rate or certify visual fidelity.
+
+## Factory dashboard
+
+The header groups all 26 workspaces under Operations, Engineering, Performance, Records and Settings. Choose Workspaces (menu icon on smaller screens) or press Ctrl K to search by name or equipment tag. The bell opens Safety Monitoring. Sound is opt-in per browser.
+
+Select one of the five overview indicators to open its 30, 90 or 180 sample trend. The small charts use recent simulated samples, scale independently and show a sampling message until data is available. Plant power includes pump and compressor demand. LHV efficiency is calculated using the model's stack plus fixed auxiliary boundary.
+
+Select a part in the scene or use the equipment picker and previous/next controls. Readings shows model values, Sensors shows the associated virtual instruments and quality, and Details describes the model assumptions. Inspect in 3D starts at the selected asset. The Flow overlay is opt-in so material finishes are visible by default.
+
+Run `node --test frontend/operations.test.mjs frontend/orbit.test.mjs frontend/hardware.test.mjs` after npm ci in frontend. The navigation and instrument tests render React components to static markup. Camera tests check projected bounds across aspect ratios. These checks do not verify browser pixel output or touch interactions.
