@@ -19,7 +19,8 @@ from .integration import router as integration_router, check_freshness, ASSETS
 VERSION = identity()
 RELEASE = release()
 STARTED = time.monotonic()
-parameters=Parameters()
+# The starting demonstration refills. Explicit research batches retain the zero-feed default.
+parameters=Parameters(makeup_kg_h=120)
 diagnostics=Diagnostics()
 state={'running':True,'fault':'none','snapshot':None,'ticks':0,'thermal_limit':False}
 external=[]
@@ -90,7 +91,7 @@ def tick(advance=True):
     if state['thermal_limit']:
         alerts.append({'severity':'warning','asset':'EL-101','message':'Model temperature boundary reached. Adjust the scenario.'})
     if not batch['water_level_pct']:
-        alerts.append({'severity':'warning','asset':'TK-101','message':'Simulated feedwater depleted. Start a new batch.'})
+        alerts.append({'severity':'warning','asset':'TK-101','message':'Simulated feedwater depleted. Open the inlet and resume or start a new batch.'})
     values['equipment_health']='attention' if alerts else 'nominal'
     storage.save(values)
 
@@ -246,7 +247,7 @@ class Control(BaseModel):
 
 @app.post('/api/demo')
 async def demo(body: Control):
-    if body.running and state.get('batch',{}).get('water_level_pct')==0:
+    if body.running and state.get('batch',{}).get('water_level_pct')==0 and parameters.makeup_kg_h==0:
         raise HTTPException(409,'Feedwater depleted. Start a new simulation batch.')
     if body.fault=='equipment' and body.failed_asset not in ASSETS:
         raise HTTPException(422,'Select a known equipment ID')
@@ -258,7 +259,9 @@ async def demo(body: Control):
     return {'running':state['running'],'fault':state['fault']}
 
 class Operation(BaseModel):
-    action: Literal['start','stop','standby','trip','reset']
+    action: Literal['start','stop','standby','trip','reset','inlet','speed']
+    makeup_kg_h: float | None=Field(None,ge=0,le=200,allow_inf_nan=False)
+    speed: Literal[1,10,30] | None=None
 
 def record_event(message):
     events=state.setdefault('events',[])
@@ -267,6 +270,20 @@ def record_event(message):
 
 @app.post('/api/operation')
 async def operate(body:Operation):
+    global parameters
+    if body.action in ('inlet','speed'):
+        if body.action=='inlet':
+            if body.makeup_kg_h is None:
+                raise HTTPException(422,'Specify untreated water in kg/h.')
+            parameters=parameters.model_copy(update={'makeup_kg_h':body.makeup_kg_h})
+            record_event(f'Simulation inlet {body.makeup_kg_h:g} kg/h before treatment')
+        else:
+            if body.speed is None:
+                raise HTTPException(422,'Specify simulation speed.')
+            state['speed']=body.speed
+            record_event(f'Simulation speed {body.speed}x')
+        tick(False)
+        return status()
     unit=state['_unit']
     if body.action=='reset' and state['fault']!='none':
         raise HTTPException(409,'Clear the training fault before reset.')

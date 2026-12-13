@@ -14,14 +14,14 @@ export const finish={
 type Surface=keyof typeof finish;
 
 // Seeded, fine horizontal variations in the tooling finish. No network assets.
-function grain(){
+function grain(cast=false){
  const size=256, data=new Uint8Array(size*size*4);
  let seed=39;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
  for(let y=0;y<size;y++){
   const line=166+random()*65;
   for(let x=0;x<size;x++){
-   const grey=line+random()*22;
+   const grey=cast?120+random()*135:line+random()*22;
    data.set([grey,grey,grey,255],4*(y*size+x));
   }
  }
@@ -30,7 +30,7 @@ function grain(){
  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;
  t.anisotropy=4;t.needsUpdate=true;return t;
 }
-export const brushed=grain();
+export const brushed=grain(),casting=grain(true);
 
 // Batch stationary hardware by finish so repeated fasteners and ribs share draw calls.
 export function build(kind:AssetType,h:number){
@@ -122,6 +122,34 @@ export function build(kind:AssetType,h:number){
    tube('rubber',[[k*.8,2,0],[k*.8,2,-.42],[k*.8,1.85,-.81],[k*.8,.62,-.88],[k*.57,.32,-.88]],.048);
   }
  }else if(kind==='pump'||kind==='compressor'){
+  // Revolved cast housing, drive-end bearing seat and rolled fan cowling.
+  function turn(f:Surface,profile:number[][]){
+   const points=profile.map(([x,r])=>new T.Vector2(r,x));
+   add(f,new T.LatheGeometry(points,64),[0,.65,0],[0,0,-Math.PI/2]);
+  }
+  turn('enamel',[[-.772,0],[-.772,.162],[-.738,.184],[-.719,.26],[-.713,.365],[-.69,.39],[-.63,.42],[-.56,.433],[-.485,.42],[-.433,.388],[-.41,.331],[-.39,.18],[-.39,0]]);
+  turn('enamel',[[.68,.331],[.694,.366],[.724,.369],[.834,.352],[.87,.336],[.88,.312],[.88,.298],[.859,.298],[.838,.324],[.68,.331]]);
+  turn('iron',[[-.225,.1],[-.22,.24],[-.19,.31],[-.156,.32]]);
+  const axial:V=[0,Math.PI/2,0];
+  hoop('iron',[-.638,.65,0],.419,.009,axial);
+  hoop('enamel',[-.702,.65,0],.371,.014,axial);
+  for(let j=1;j<=8;j++)hoop('iron',[.884,.65,0],.056+.032*j,.0045,axial);
+  for(let j=0;j<12;j++){
+   const a=j*Math.PI/6,c=Math.cos(a),s=Math.sin(a);
+   box('iron',[.89,.65+.185*c,.185*s],[.009,.262,.01],[a,0,0]);
+   if(j%3===0)nut([.875,.65+.321*c,.321*s],X,.016);
+   box('iron',[-.31,.65+.195*c,.195*s],[.16,.004,.008],[a,0,0]);
+  }
+  box('steel',[.196,.65,.369],[.391,.192,.014],Y,.005);
+  for(const k of sides){
+   box('enamel',[-.55,.372,k*.245],[.224,.097,.185],Y,.018);
+   for(const m of sides){
+    nut([.4+k*.143,1.123,m*.118],Y,.015);
+    rod('bright',[.196+k*.172,.65+m*.074,.38],.01,.011,Z,10);
+   }
+  }
+  rod('brass',[.596,1,.065],.054,.082,X,6);
+  rod('rubber',[.64,1,.065],.039,.044,X);
   for(let i=0;i<30;i++){
    const a=i*Math.PI/15;
    box('enamel',[.235,.65+.331*Math.cos(a),.331*Math.sin(a)],[.79,.069,.016],[a,0,0]);

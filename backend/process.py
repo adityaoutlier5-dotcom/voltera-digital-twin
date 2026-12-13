@@ -70,7 +70,7 @@ def step(p,b,unit,fault,failed,dt):
     if dt==0 and p.control!='manual' and phase=='running':command=unit['actuator_a']
     if fault=='cooling' or failed in ('CL-101','HX-101','P-102'):cooling=0.
     unit.update(actuator_a=command,cooling_command=cooling)
-    speed=0 if trip or phase=='stopped' else p.pump_pct/100
+    speed=0 if trip or phase in ('stopped','tripped') else p.pump_pct/100
     valve=0 if failed=='FV-101' or trip else p.valve_pct/100
     # Pump head 20 n² - .001 Q², system head (.001 + .002/u²) Q².
     capacity=speed*math.sqrt(20/(.002+.002/valve**2)) if valve else 0
@@ -92,6 +92,8 @@ def step(p,b,unit,fault,failed,dt):
         raise ArithmeticError('Temperature boundary')
     h=dt/3600
     added=min(makeup*h,100-b['water_level_pct']+water*h)
+    # Instantaneous inlet at the end of the step. A full tank accepts only replacement water.
+    inlet=min(makeup,water) if b['water_level_pct']+added-water*h>=100-1e-9 else makeup
     delivered=min(unit['stored_kg']+gas*h,p.demand_kg_h*h)
     unit['stored_kg']=clamp(unit['stored_kg']+gas*h-delivered,0,p.storage_kg)
     unit['delivered_kg']+=delivered
@@ -115,6 +117,7 @@ def step(p,b,unit,fault,failed,dt):
     flow=dispatch(p,total,hour,unit['battery_kwh'],h)
     unit.update(battery_kwh=flow['battery_kwh'],last_kw=total)
     output.update(**flow,**{k:unit[k] for k in ('stored_kg','delivered_kg','hours','cycles','phase','stress_h','makeup_total_kg')},
+        inlet_kg_h=inlet,water_net_kg_h=inlet-water,feed_setting_kg_h=p.makeup_kg_h,
         plant_kw=total,tank_bar=tank,tank_c=p.ambient_c,available_kg=p.storage_kg-unit['stored_kg'],
         delivery_kg_h=delivered/h if h else 0,compression_ratio=ratio,compressor_kw=compressor,
         compressor_out_bar=max(tank,p.pressure_bar),compressor_c=p.ambient_c,

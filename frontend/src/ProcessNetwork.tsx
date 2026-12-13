@@ -1,12 +1,16 @@
+import {visualRate,waterState} from './waterMath';
 import {brushed} from './hardware';
 import type {Frame} from './BatchBar';
-import {useMemo,useRef} from 'react';
+import {useEffect,useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
 import {type Service,serviceColors} from './plantCatalog';
 type Vec=[number,number,number];
-const routes:{service:Service;points:Vec[]}[]=[
- {service:'Water',points:[[-6,1,-2],[-6,.55,-2],[-6,.55,1.7],[-3.8,.55,1.7],[-1.6,.55,1.7],[-1.6,.55,.5]]},
+const cable:Vec[]=[[1.7,.25,-4],[1.7,.25,-2.7],[-.8,.25,-2.7],[-.8,.25,-1.1],[-.8,1.95,-1.1],[-.8,1.95,0]];
+const routes:{service:Service;inlet?:boolean;points:Vec[]}[]=[
+ {service:'Water',inlet:true,points:[[-6,.45,-1.3],[-6,.45,-.88],[-6,2.98,-.88],[-6,2.98,1.7],[-6,2.54,1.7]]},
+ {service:'Water',points:[[-5.58,.65,1.7],[-4.56,.65,1.7]]},
+ {service:'Water',points:[[-4.35,1.23,1.7],[-4.35,1.57,1.7],[-3.37,1.57,1.7],[-3.37,1.28,1.7],[-1.6,1.28,1.7],[-1.6,1.28,.5]]},
  {service:'Hydrogen',points:[[-.3,1.6,0],[1.5,1.6,0],[1.5,3.1,0],[2.5,3.1,0],[2.5,1.6,0],[3.7,1.6,0],[3.7,1.6,-2.5]]},
  {service:'Hydrogen',points:[[3.7,2.9,-2.5],[4.6,2.9,-2.5],[4.6,.95,-2.5],[4.6,.95,1],[4,.95,1]]},
  {service:'Hydrogen',points:[[4,1.8,.72],[5.1,1.8,.72],[5.1,3.85,.72],[6.7,3.85,.72],[6.7,3.85,0]]},
@@ -15,7 +19,7 @@ const routes:{service:Service;points:Vec[]}[]=[
  {service:'Utilities',points:[[-1,1.8,-3.6],[-1,1.8,-2.8],[-2.5,1.8,-2.8],[-2.5,.6,-2.8],[-2.5,.6,-.5]]},
  {service:'Utilities',points:[[-.6,.6,-.5],[-.6,.6,-2.4],[-.6,.35,-2.4],[-5,.35,-2.4],[-5,.35,-4.6]]},
 ];
-function FlowPipe({points,color,running,rate=0,overlay=false}:{rate?:number;points:Vec[];color:string;running:boolean;overlay?:boolean}){
+function FlowPipe({points,color,running,speed,rate=0,overlay=false}:{speed:number;rate?:number;points:Vec[];color:string;running:boolean;overlay?:boolean}){
  const curve=useMemo(()=>{
   const path=new THREE.CurvePath<THREE.Vector3>();
   const v=points.map(p=>new THREE.Vector3(...p));
@@ -31,23 +35,57 @@ function FlowPipe({points,color,running,rate=0,overlay=false}:{rate?:number;poin
   path.add(new THREE.LineCurve3(start,v[v.length-1]));
   return path;
  },[points]);
- const particles=useRef<THREE.Group>(null),phase=useRef(0);
- useFrame((_,delta)=>{if(running&&rate>0)phase.current=(phase.current+Math.min(delta,.08)*(3*rate)/curve.getLength())%1;particles.current?.children.forEach((p,i)=>p.position.copy(curve.getPoint((phase.current+i/4)%1)));});
- return <group><mesh castShadow><tubeGeometry args={[curve,160,.067,14,false]}/><meshStandardMaterial color={overlay?color:color==='#b6935e'?'#313133':'#d7d9d8'} metalness={overlay?.38:.89} roughnessMap={brushed} roughness={.31}/></mesh>
+ const isCable=points===cable;
+ const geometry=useMemo(()=>new THREE.TubeGeometry(curve,Math.max(48,Math.ceil(curve.getLength()*22)),.073,32,false),[curve]);
+ const bands=useMemo(()=>{
+  // A moving enamel-coloured inset follows the UV length of the tube across bends.
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
+  const ctx=canvas.getContext('2d')!;
+  const cross=ctx.createLinearGradient(0,0,0,128);
+  for(const [at,alpha] of [[0,0],[.16,0],[.18,.6],[.24,.9],[.72,.94],[.81,.7],[.84,0],[1,0]]){
+   cross.addColorStop(at,'rgba(255,255,255,'+alpha+')');
+  }
+  ctx.fillStyle=cross;ctx.fillRect(0,0,256,128);
+  ctx.globalCompositeOperation='source-in';
+  const length=ctx.createLinearGradient(0,0,256,0);
+  length.addColorStop(0,color);length.addColorStop(.3,color);length.addColorStop(.85,'#edfdff');length.addColorStop(1,color);
+  ctx.fillStyle=length;ctx.fillRect(0,0,256,128);
+  ctx.globalCompositeOperation='source-over';
+  ctx.lineWidth=13;ctx.strokeStyle='#ffffff';ctx.beginPath();ctx.moveTo(166,32);ctx.lineTo(206,64);ctx.lineTo(166,96);ctx.stroke();
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.repeat.set(Math.max(1,curve.getLength()*1.15),3);
+  map.anisotropy=8;
+  return map;
+ },[curve,color]);
+ useEffect(()=>()=>{bands.dispose();geometry.dispose()},[bands,geometry]);
+ useFrame((_,delta)=>{
+  if(running&&rate>0)bands.offset.x=(bands.offset.x-Math.min(delta,.09)*visualRate(rate,speed))%1;
+ });
+ return <group><mesh castShadow receiveShadow geometry={geometry}>
+  <meshPhysicalMaterial color={isCable?'#262c31':'#a6b1bc'} metalness={isCable?.13:.985} roughness={isCable?.62:.21} roughnessMap={brushed} envMapIntensity={1.05} bumpMap={isCable?null:brushed} bumpScale={.0006} clearcoat={isCable?0:.23} clearcoatRoughness={.16}/>
+ </mesh>
+ {overlay&&rate>0&&<mesh geometry={geometry} renderOrder={1}>
+  <meshBasicMaterial map={bands} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} toneMapped={false}/>
+ </mesh>}
  {points.slice(1).map((pt,i)=>{
    const from=new THREE.Vector3(...points[i]),to=new THREE.Vector3(...pt);
-   if(from.distanceTo(to)<1.1)return null;
+   if(from.distanceTo(to)<1.1||isCable)return null;
    const direction=to.clone().sub(from).normalize();
    return <group key={i} position={from.lerp(to,.48)} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),direction)}>
-    <mesh><cylinderGeometry args={[.072,.072,.22,16]}/><meshStandardMaterial color={color}/></mesh>
-    {[-.14,.14].map(y=><mesh key={y} position={[0,y,0]}><cylinderGeometry args={[.092,.092,.04,16]}/><meshStandardMaterial color={color===serviceColors.Utilities?"#d98f58":"#858b92"} metalness={.88} roughness={.27}/></mesh>)}
+    <mesh castShadow><cylinderGeometry args={[.089,.089,.22,32]}/><meshStandardMaterial color="#606977" metalness={.88} roughness={.24}/></mesh>
+    <mesh><cylinderGeometry args={[.091,.091,.068,32]}/><meshStandardMaterial color={color} roughness={.44}/></mesh>
+    {[-1,1].map(k=><group key={k}>
+     <mesh castShadow position={[0,k*.102,0]}><cylinderGeometry args={[.115,.115,.065,8]}/><meshStandardMaterial color={color===serviceColors.Utilities?"#df8754":"#b9c4cc"} metalness={.96} roughness={.22}/></mesh>
+     <mesh position={[0,k*.144,0]} rotation={[Math.PI/2,0,0]}><torusGeometry args={[.074,.007,6,28]}/><meshStandardMaterial color="#89939b" metalness={.92} roughness={.38}/></mesh>
+    </group>)}
    </group>;
  })}
- <group ref={particles} visible={overlay&&rate>0}>{[0,1,2,3].map(i=><mesh key={i}><sphereGeometry args={[.099,12,10]}/><meshBasicMaterial color="#f6fff9"/></mesh>)}</group></group>;
+ </group>;
 }
 export default function ProcessNetwork({service,running,overlay,frame}:{frame:Frame;overlay:boolean;service:Service|'All';running:boolean}){
- // Particle travel is a visual scale, not computed pipe velocity.
- const rates={Hydrogen:frame.hydrogen_kg_h,Oxygen:frame.oxygen_kg_h/8,Water:frame.water_kg_h/9,Utilities:frame.cooling_l_min/40};
- return <>{routes.filter(r=>service==='All'||r.service===service).map((r,i)=><FlowPipe rate={rates[r.service]} key={i} overlay={overlay} points={r.points} color={serviceColors[r.service]} running={running}/>)}
- {(service==='All'||service==='Utilities')&&<FlowPipe points={[[1.7,.25,-4],[1.7,.25,-2.7],[-.8,.25,-2.7],[-.8,.25,-1.1],[-.8,1.95,-1.1],[-.8,1.95,0]]} color='#b6935e' overlay={overlay} rate={frame.stack_power_kw/35} running={running}/>}</>;
+ const water=waterState(frame);
+ const rates={Hydrogen:frame.hydrogen_kg_h,Oxygen:frame.oxygen_kg_h/8,Water:water.outlet,Utilities:frame.cooling_l_min/40};
+ return <>{routes.map((r,i)=>(service==='All'||r.service===service)&&<FlowPipe speed={frame.speed} rate={r.inlet?water.inlet:rates[r.service]} key={i} overlay={overlay} points={r.points} color={r.service==='Water'?'#0092ed':serviceColors[r.service]} running={running}/>)}
+ {(service==='All'||service==='Utilities')&&<FlowPipe speed={frame.speed} points={cable} color='#cf7948' overlay={overlay} rate={frame.stack_power_kw/35} running={running}/>}</>;
 }

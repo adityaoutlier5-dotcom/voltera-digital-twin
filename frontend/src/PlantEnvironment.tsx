@@ -21,6 +21,9 @@ export default function PlantEnvironment({simplified=false}:{simplified?:boolean
    <Lightformer position={[-10,4,0]} rotation={[0,Math.PI/2,0]} scale={[14,5,1]} intensity={1.6} color='#edf2ff'/>
    <Lightformer position={[10,3,-8]} scale={[12,3,1]} intensity={1.6} color='#ffe9c9'/>
    {[-1,1].map(side=><group key={side}>
+    <Lightformer position={[0,-.8,side*8]} rotation={[0,side<0?0:Math.PI,0]} scale={[24,2,1]} intensity={.08} color="#253444"/>
+    <Lightformer position={[0,1,side*8]} rotation={[0,side<0?0:Math.PI,0]} scale={[23,.21,1]} intensity={4.2} color="#e6f6ff"/>
+    <Lightformer position={[side*8,-1,0]} rotation={[0,-side*Math.PI/2,0]} scale={[19,2,1]} intensity={.09} color="#24303c"/>
     <Lightformer position={[side*9,2,0]} rotation={[0,-side*Math.PI/2,0]} scale={[14,.55,1]} intensity={2.6} color="#ffe9bc"/>
     <Lightformer position={[0,4,side*12]} rotation={[0,side<0?0:Math.PI,0]} scale={[32,10,1]} intensity={.23} color='#d0e1f0'/>
     {[-8,-4,0,4,8].map(x=><Lightformer key={x} position={[x,3,side*10]} rotation={[0,side<0?0:Math.PI,0]} scale={[1.45,7,1]} intensity={2.95}/>)}

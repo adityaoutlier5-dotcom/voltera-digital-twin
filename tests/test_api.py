@@ -98,3 +98,33 @@ def test_alarm_drill(client,fault,target):
 def test_production_threshold(client):
     data=client.post('/api/batch',json={'parameters':{'current_a':450}}).json()
     assert any(a['asset']=='GS-101' for a in data['snapshot']['alerts'])
+
+def test_inlet_and_speed_preserve_inventory(client):
+    client.post('/api/batch',json={'parameters':{'makeup_kg_h':0,'recovery':.85}})
+    client.post('/api/demo',json={'running':False})
+    for payload in [{'action':'speed','speed':30},{'action':'inlet','makeup_kg_h':120}]:
+        response=client.post('/api/operation',json=payload)
+        assert response.status_code==200
+        assert not response.json()['running']
+    s=response.json()['snapshot']
+    assert s['water_level_pct']==65 and s['inlet_kg_h']==102 and s['elapsed_s']==0
+    client.post('/api/demo',json={'running':True})
+    main.tick()
+    t=main.state['snapshot']
+    assert t['run_id']==s['run_id']
+    assert t['water_level_pct']==pytest.approx(65+t['water_net_kg_h']/60)
+    client.post('/api/demo',json={'running':True,'fault':'water'})
+    main.tick()
+    assert main.state['snapshot']['inlet_kg_h']==0
+    assert main.state['snapshot']['water_level_pct']<t['water_level_pct']
+    for bad in [{'action':'inlet'},{'action':'inlet','makeup_kg_h':220},{'action':'speed','speed':5}]:
+        assert client.post('/api/operation',json=bad).status_code==422
+
+def test_full_tank_only_replaces_outflow(client):
+    client.post('/api/batch',json={'parameters':{'makeup_kg_h':120}})
+    for _ in range(2):
+        main.state['batch']['water_level_pct']=99.999
+        main.tick()
+        s=main.state['snapshot']
+        assert s['water_level_pct']==pytest.approx(100)
+        assert s['water_net_kg_h']==0 and s['inlet_kg_h']==s['water_kg_h']

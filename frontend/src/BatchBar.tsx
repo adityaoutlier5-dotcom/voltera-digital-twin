@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Play} from 'lucide-react';
 
 export type Frame=Record<string,number>;
@@ -8,6 +8,7 @@ export function Clock({s}:{s:Frame}){
 }
 export default function BatchBar({s,busy,start,current}:{s:Frame;busy:boolean;current:number;start:(load:number,speed:number)=>void}){
  const [load,setLoad]=useState(current),[speed,setSpeed]=useState(s.speed||1);
+ useEffect(()=>setSpeed(s.speed||1),[s.speed]);
  return <section className="batch-bar" aria-label="Simulation batch">
   <div><small>SIMULATED TIME</small><strong><Clock s={s}/></strong></div>
   <div><small>H₂ PRODUCED</small><strong>{(1000*s.hydrogen_total_kg).toFixed(1)} g</strong></div>

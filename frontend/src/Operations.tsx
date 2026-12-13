@@ -80,7 +80,7 @@ export function Instruments({s,history,select}:{s:Row;history:Row[];select:(metr
 type Signal=[string,string,string,number?];
 const groups:Partial<Record<Asset['type'],Signal[]>>={
  stack:[['current_a','Current','A'],['temperature_c','Stack temperature','°C'],['pressure_bar','Gas pressure','bar'],['hydrogen_kg_h','Hydrogen output','kg/h',3]],
- tank:[['water_level_pct','Level','%'],['water_kg_h','Net demand','kg/h'],['makeup_total_kg','Makeup supplied','kg']],
+ tank:[['water_level_pct','Level','%'],['inlet_kg_h','Treated inlet','kg/h'],['water_kg_h','To stack','kg/h'],['water_net_kg_h','Net rate','kg/h']],
  storage:[['tank_bar','Tank pressure','bar'],['tank_c','Temperature','°C'],['available_kg','Free capacity','kg'],['delivered_kg','Delivered','kg',3]],
  pump:[['pump_flow_kg_h','Pump flow','kg/h'],['head_m','Pump head','m'],['pump_kw','Pump power','kW',5],['pump_vibration','Vibration','mm/s']],
  compressor:[['compressor_kw','Power','kW',3],['compression_ratio','Pressure ratio','×'],['compressor_out_bar','Outlet pressure','bar']],

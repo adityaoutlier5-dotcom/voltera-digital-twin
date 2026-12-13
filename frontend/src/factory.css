@@ -360,3 +360,32 @@ body,.factory,.factory .main {background:var(--base);color:var(--text)}
  .factory .fields {grid-template-columns:minmax(0,1fr)}
  .factory .ops-asset .ops-readings {display:block}
 }
+
+.twin-workspace:has(.feed-row) {container-type:inline-size}
+.factory .twin-workspace:has(.feed-row) .enhanced-plant:not(:fullscreen) {border-bottom-left-radius:0;border-bottom-right-radius:0}
+.feed-row,.feed-stats,.feed-options {display:flex;align-items:center;gap:16px}
+.feed-row {border:1px solid #2c3947;border-top:0;border-radius:0 0 13px 13px;background:linear-gradient(95deg,#122534,#101820 35%);padding:13px 15px;justify-content:space-between;flex-wrap:wrap}
+.factory .feed-watch {background:transparent;color:#79d6ff;border:0;padding:3px;text-align:left;gap:9px}
+.factory .feed-watch:hover {background:#163447}
+.feed-watch span,.feed-stats span,.feed-meter span {display:grid;gap:5px;font:500 11px 'DM Sans',sans-serif;color:#a8bcce;white-space:nowrap}
+.feed-row b {font:600 14px var(--mono);letter-spacing:-.3px;color:#eaf6ff}
+.feed-watch b,.feed-meter span {color:#6fdaff}
+.feed-meter {display:grid;gap:6px;min-width:70px;flex:1;max-width:154px}
+.feed-meter progress {width:100%;height:7px;accent-color:#39bdff;appearance:none;border:0;border-radius:3px;overflow:hidden}
+.feed-meter progress::-webkit-progress-bar {background:#283c4b}
+.feed-meter progress::-webkit-progress-value {background:linear-gradient(90deg,#0888e6,#71e4ff);transition:width 1.8s linear}
+.feed-stats {gap:clamp(13px,2vw,36px)}
+.feed-options {gap:6px}
+.factory .feed-options button,.factory .feed-options select {font-size:11px;padding:7px;min-height:33px}
+@container(max-width:750px){
+ .factory .feed-row {gap:10px 14px}
+ .feed-meter {max-width:none}
+ .feed-stats {order:4;flex-basis:100%;justify-content:space-between;border-top:1px solid #2a3946;padding-top:9px}
+}
+@container(max-width:450px){
+ .feed-meter {min-width:64px}
+ .feed-options {flex-basis:100%;order:5}
+ .factory .feed-options button {flex:1}
+ .factory .feed-options select {min-width:80px}
+ .factory .feed-row {padding:12px}
+}

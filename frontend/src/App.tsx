@@ -60,7 +60,11 @@ export default function App(){
  useEffect(()=>{window.scrollTo({top:0})},[page]);
  const inspect=(id:string)=>{search('');setPalette(false);setSelected(id);setPage(1);setLocate(n=>n+1);requestAnimationFrame(()=>document.querySelector('.enhanced-plant')?.scrollIntoView({block:'center'}));};
  const drill=<AlarmTests selected={selected} run={(fault,id)=>void control(!!status?.running,fault,id)}/>;
- const plant=<Plant initialFocus={page===1&&locate>0} key={locate} alarmIds={monitor.assets} frame={s} connected={connection==='STREAM CONNECTED'} detailed={page===1} selected={selected} onSelect={setSelected} fault={status?.fault||'none'} running={Boolean(status?.running)&&connection==='STREAM CONNECTED'}/>;
+ const plant=<Plant feed={{busy,change:body=>void act(async()=>{
+  const next=await api('operation',body);
+  setStatus(next);
+  if(body.action==='inlet')setDraft(d=>({...d,makeup_kg_h:next.parameters.makeup_kg_h}));
+ })}} initialFocus={page===1&&locate>0} key={locate} alarmIds={monitor.assets} frame={s} connected={connection==='STREAM CONNECTED'} detailed={page===1} selected={selected} onSelect={setSelected} fault={status?.fault||'none'} running={Boolean(status?.running)&&connection==='STREAM CONNECTED'}/>;
  const equipment=<Inspector asset={asset} s={s} history={history} select={setSelected} open={go} inspect={inspect} detailed={page===1} alarm={monitor.assets.includes(asset.id)||assetInFault(asset,s.fault)}/>;
  const alerts=<div className="alerts">{s.alerts?.length?s.alerts.map((a:Row,i:number)=><div className={'alert '+a.severity} key={i}><AlertTriangle size={17}/><div><strong>{a.asset} · {a.severity}</strong><p>{a.message}</p></div></div>):<div className="alert"><ShieldCheck size={21}/><div><strong>No active simulation alarms</strong><p>External readings and research replay have separate alerts.</p></div></div>}</div>;
  return <div className="shell factory"><div className="main">
