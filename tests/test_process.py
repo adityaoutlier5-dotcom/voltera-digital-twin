@@ -52,3 +52,15 @@ def test_study_api(kind):
         assert result==api.post('/api/research/study',json=dict(kind=kind,parameters={},axis2='temperature_c',seconds=20)).json()
     if kind=='technology':assert len(result['rows'])==4
     if kind=='validation':assert result['rows'][0]['delta_c']<.01
+
+
+def test_zero_time_inspection_and_power_boundary():
+    p=Parameters(pv_kw=100,battery_kwh=50,start_hour=12)
+    u=process.initial(p)
+    b=research.batch()
+    for _ in range(10):
+        r,_,_=process.step(p,b,u,'none',None,0)
+    assert u['battery_kwh']==0
+    r,_,_=process.step(p,b,u,'none',None,2)
+    assert r['plant_kw']==pytest.approx(r['power_kw']+r['pump_kw']+r['compressor_kw'])
+    assert b['electricity_kwh']==pytest.approx(r['plant_kw']/1800)

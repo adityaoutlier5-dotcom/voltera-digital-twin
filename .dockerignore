@@ -1,0 +1,13 @@
+**
+!backend/
+!backend/*.py
+!frontend/
+!frontend/dist/
+!frontend/dist/**
+!requirements-lock.txt
+!REVISION
+backend/*.sqlite3*
+backend/*.json
+backend/__pycache__/
+frontend/node_modules/
+frontend/src/

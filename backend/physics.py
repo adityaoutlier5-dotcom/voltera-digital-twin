@@ -129,5 +129,6 @@ def thermal_step(p: Parameters, dt: float):
     """Exact step for frozen heat generation and linear heat removal."""
     r=simulate(p)
     k=p.cooling_w_k*p.cooling_pct/100
+    k+=(3 if p.current_a else 0)+r['water_kg_h']*4180/(3600*p.stacks)
     if not k:return p.temperature_c+r['temperature_rate_c_s']*dt
     return p.temperature_c-r['temperature_rate_c_s']*p.thermal_capacity_j_k/k*math.expm1(-k*dt/p.thermal_capacity_j_k)

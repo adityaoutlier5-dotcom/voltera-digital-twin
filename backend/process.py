@@ -25,9 +25,9 @@ def supply(p,hour):
 def dispatch(p,load,hour,soc,dt):
     solar,wind=supply(p,hour)
     net=solar+wind-load
-    dt=max(dt,1e-6)
-    charge=min(max(net,0),max(0,p.battery_kwh-soc)/(.95*dt),p.battery_kwh*.5)
-    discharge=min(max(-net,0),soc*.95/dt,p.battery_kwh*.5)
+    interval=max(dt,1e-6)
+    charge=min(max(net,0),max(0,p.battery_kwh-soc)/(.95*interval),p.battery_kwh*.5)
+    discharge=min(max(-net,0),soc*.95/interval,p.battery_kwh*.5)
     grid=max(0,-net-discharge)
     return dict(pv_output_kw=solar,wind_output_kw=wind,grid_kw=grid,
                 battery_kw=discharge-charge,battery_kwh=soc+(charge*.95-discharge/.95)*dt,
@@ -109,11 +109,11 @@ def step(p,b,unit,fault,failed,dt):
     head=20*speed**2-.001*capacity**2
     pump=head*9.81*capacity/3600000/.7
     compressor=gas*work
-    total=rates['power_kw']+pump+compressor
+    output=simulate(actual.model_copy(update={'temperature_c':t}))
+    total=output['power_kw']+pump+compressor
     b['electricity_kwh']+=total*h
     flow=dispatch(p,total,hour,unit['battery_kwh'],h)
     unit.update(battery_kwh=flow['battery_kwh'],last_kw=total)
-    output=simulate(actual.model_copy(update={'temperature_c':t}))
     output.update(**flow,**{k:unit[k] for k in ('stored_kg','delivered_kg','hours','cycles','phase','stress_h','makeup_total_kg')},
         plant_kw=total,tank_bar=tank,tank_c=p.ambient_c,available_kg=p.storage_kg-unit['stored_kg'],
         delivery_kg_h=delivered/h if h else 0,compression_ratio=ratio,compressor_kw=compressor,

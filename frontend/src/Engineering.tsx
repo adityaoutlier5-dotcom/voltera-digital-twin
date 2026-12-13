@@ -2,6 +2,7 @@ import {Account} from "./Gate";
 import {useContext,useEffect,useState,useRef} from 'react';
 import {ResponsiveContainer,LineChart,Line,XAxis,YAxis,Tooltip,CartesianGrid,Brush,ScatterChart,Scatter} from 'recharts';
 import {assets,serviceColors} from './plantCatalog';
+import Distributions from './Distributions';
 import Plant from './Plant';
 import './engineering.css';
 
@@ -129,6 +130,7 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
    const res=await fetch('/api/research/study',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
    const data=await res.json();
    if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));
+   if(data.rows?.length&&!data.rows.some((r:Row)=>Number.isFinite(r[metric])))plot(input.kind==='validation'?'temperature_c':'hydrogen_kg_h');
    previous(result);show({input,data,at:new Date().toISOString()});
   }catch(e){note(String(e));}finally{pending(false)}
  }
@@ -213,6 +215,7 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
  {data.rows&&<><div className="actions"><label>Plot output<select value={metric} onChange={e=>plot(e.target.value)}><Options values={Object.keys(data.rows.find((v:Row)=>v.feasible!==false)||{}).filter(k=>typeof data.rows.find((v:Row)=>v.feasible!==false)[k]==='number')}/></select></label>
  <button onClick={()=>{const keys=Array.from(new Set<string>(data.rows.flatMap((r:Row)=>Object.keys(r))));save([keys.join(','),...data.rows.map((r:Row)=>keys.map(k=>JSON.stringify(r[k]??'')).join(','))].join('\n'),'results.csv')}}>CSV</button></div>
  <Plot rows={data.rows.map((r:Row,i:number)=>({...r,index:i+1}))} x={data.rows[0].x!=null?'x':'index'} y={metric} scatter={!!result?.input.axis2||result?.input.kind==='random'}/>
+ {data.rows[0].x!=null&&<Distributions rows={data.rows} metric={metric} x={result?.input.axis} y={result?.input.kind==='random'?undefined:result?.input.axis2}/>}
  <Data rows={data.rows} keys={Array.from(new Set<string>(data.rows.flatMap((r:Row)=>Object.keys(r))))}/></>}
  </section>}
  </div>
