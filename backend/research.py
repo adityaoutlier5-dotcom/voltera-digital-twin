@@ -216,3 +216,45 @@ def study(s:Study):
     except (ValueError,ArithmeticError) as exc:
         raise HTTPException(422,str(exc)[:400])
 
+
+class Observation(BaseModel):
+    model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
+    current_a:float=Field(gt=0,le=500)
+    temperature_c:float=Field(ge=20,le=85)
+    pressure_bar:float=Field(ge=1,le=30)
+    cell_v:float=Field(gt=0,le=5)
+    split:Literal['train','test']
+
+
+class Calibration(BaseModel):
+    parameters:Parameters
+    rows:list[Observation]=Field(min_length=6,max_length=2000)
+
+
+@router.post('/calibrate')
+def calibrate(body:Calibration):
+    """Fit PEM ASR only. Never apply a candidate to the running plant."""
+    p=body.parameters
+    if p.technology!='PEM':
+        raise HTTPException(422,'Only PEM uses the fitted ASR parameter.')
+    train=[r for r in body.rows if r.split=='train']
+    test=[r for r in body.rows if r.split=='test']
+    if len({r.current_a for r in train})<3 or len(test)<3:
+        raise HTTPException(422,'Need three different training currents and at least three held-out readings.')
+    def predicted(row,asr):
+        return simulate(p.model_copy(update={**row.model_dump(exclude={'split','cell_v'}),
+            'asr_ohm_cm2':asr}))['cell_voltage_v']
+    def slope(row):
+        return row.current_a/p.area_cm2*(1+p.degradation_pct/100+p.inlet_us_cm*.00005)
+    delta=sum(slope(r)*(r.cell_v-predicted(r,p.asr_ohm_cm2)) for r in train)/sum(slope(r)**2 for r in train)
+    candidate=p.asr_ohm_cm2+delta
+    if not .05<=candidate<=.5:
+        raise HTTPException(422,'Fit outside ASR domain. Check units, geometry and chemistry.')
+    rows=[dict(current_a=r.current_a,temperature_c=r.temperature_c,pressure_bar=r.pressure_bar,
+               measured_v=r.cell_v,baseline_v=predicted(r,p.asr_ohm_cm2),candidate_v=predicted(r,candidate)) for r in test]
+    def metrics(key):
+        errors=np.array([r[key]-r['measured_v'] for r in rows])
+        return dict(model=key,mae_v=float(np.mean(abs(errors))),rmse_v=float(np.sqrt(np.mean(errors**2))),
+                    bias_v=float(np.mean(errors)))
+    return dict(asr_ohm_cm2=candidate,train_count=len(train),test_count=len(test),
+                errors=[metrics('baseline_v'),metrics('candidate_v')],rows=rows)

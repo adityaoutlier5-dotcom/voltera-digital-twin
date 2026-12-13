@@ -177,6 +177,7 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
 
  if(page<13)return null;
  return <div className="eng">
+ {page===22&&<Calibration key={JSON.stringify(p)} p={p} set={set}/>}
  {page===22&&<section className="panel"><h3>Verification vs validation</h3><p>Software checks cover charge yield, mass and energy closure, domain limits, battery balance and gas inventory. Run a step refinement study below. Delta uses the 0.25 s result as a numerical reference.</p>
  <p>The NORCE experiment in AI Diagnostics evaluates a separate voltage regression. These plant models still need independent polarization, transient, flow and fault measurements. No plant-level accuracy or safety claim is made.</p>
  <details><summary>Equations and model limits</summary><p>H₂ mol/s = stacks × cells × current × Faradaic efficiency / (2F). Cell voltage sums reversible voltage, activation, ohmic and transport losses. The thermal balance subtracts coolant duty and inlet and ambient losses from stack heating. Liquid model domain 20–85 °C and 1–30 bar, 0–500 A per stack. Component coefficients are provisional.</p><button onClick={()=>save('\\dot n_{H_2}=N_s N_c I \\eta_F/(2F)\nV=E_{rev}+\\eta_{act}+\\eta_{ohm}+\\eta_{conc}','equations.tex')}>Export LaTeX</button></details></section>}
@@ -260,4 +261,34 @@ function Replay({history,selected,select,batch}:Pick<Props,'history'|'selected'|
  <div className="actions"><button onClick={()=>{if(i===rows.length-1)seek(0);toggle(!play)}}>{play?'Pause replay':'Play recording'}</button><button onClick={()=>mark(i)}>Pin comparison</button><button onClick={()=>{toggle(false);load(history);seek(history.length-1);mark(0)}}>Refresh window</button><button onClick={()=>json(r,'snapshot')}>Save snapshot</button><button disabled={!r.parameters} onClick={()=>batch(r.parameters,1)}>Branch batch</button></div>
  <Data rows={['hydrogen_kg_h','power_kw','temperature_c','stored_kg','fault'].map(k=>({metric:k,pinned:a[k],selected:r[k],delta:typeof a[k]==='number'&&typeof r[k]==='number'?r[k]-a[k]:null}))}/></section>
  {r.parameters?<><Plant frame={r} alarmIds={r.alerts.map((v:Row)=>v.asset)} selected={selected} onSelect={select} connected running={play} fault={r.fault} replay/><Sensors s={r}/></>:<p>Legacy record · 3D and virtual sensor fields were not stored.</p>}</div>
+}
+
+function Calibration({p,set}:{p:Row;set:(p:Row)=>void}){
+ const [fit,show]=useState<Row>(),[message,note]=useState('');
+ const header='current_a,temperature_c,pressure_bar,cell_v,split';
+ async function upload(file:File){
+  note('Checking reference data…');show(undefined);
+  try{
+   if(file.size>300000)throw Error('Maximum 300 kB.');
+   const [head,...lines]=(await file.text()).trim().split(/\r?\n/);
+   if(head.trim()!==header)throw Error('Use the exact CSV header shown.');
+   const rows=lines.map((line,i)=>{
+    const cells=line.split(',').map(v=>v.trim());
+    if(cells.length!==5||cells.some(v=>!v))throw Error('Check CSV row '+(i+2));
+    return Object.fromEntries(header.split(',').map((k,j)=>[k,cells[j]]));
+   });
+   const response=await fetch('/api/research/calibrate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({parameters:p,rows})});
+   const result=await response.json();
+   if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Check CSV units, splits and numerical limits.');
+   show({...result,filename:file.name,parameters:p});note('Fit complete. No change to live simulation.');
+  }catch(e){note(String(e))}
+ }
+ return <details className="panel"><summary>PEM calibration · fit area-specific resistance</summary>
+ <p>Use independent train and test series. Provide 3 or more distinct training currents and at least 3 test points. Keep geometry, degradation and chemistry consistent with the draft below. Upload individual cell voltage, absolute pressure and stack current. All other coefficients stay fixed.</p>
+ <code>{header}</code><p>Last column must be train or test. Numeric CSV only, up to 2,000 observations. Processed locally in memory.</p>
+ <input aria-label="PEM reference CSV" type="file" accept=".csv" onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f);e.target.value=''}}/>
+ <p role="status">{message}</p>{fit&&<><Readings row={fit} keys={['filename','train_count','test_count','asr_ohm_cm2']}/>
+ <h4>Held-out voltage errors</h4><Data rows={fit.errors}/><Data rows={fit.rows}/>
+ <button onClick={()=>json(fit,'pem-fit')}>Export fit and predictions</button><button onClick={()=>set({...p,asr_ohm_cm2:fit.asr_ohm_cm2})}>Copy candidate to draft</button></>}
+ </details>
 }

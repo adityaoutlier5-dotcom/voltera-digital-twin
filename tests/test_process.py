@@ -64,3 +64,18 @@ def test_zero_time_inspection_and_power_boundary():
     r,_,_=process.step(p,b,u,'none',None,2)
     assert r['plant_kw']==pytest.approx(r['power_kw']+r['pump_kw']+r['compressor_kw'])
     assert b['electricity_kwh']==pytest.approx(r['plant_kw']/1800)
+
+def test_heldout_calibration():
+    api=TestClient(main.app)
+    rows=[dict(current_a=i,temperature_c=55,pressure_bar=10,
+               cell_v=simulate(Parameters(current_a=i,temperature_c=55,asr_ohm_cm2=.23))['cell_voltage_v'],
+               split='train' if i%100==0 else 'test') for i in range(50,351,50)]
+    def fit():
+        return api.post('/api/research/calibrate',json=dict(parameters={},rows=rows))
+    result=fit().json()
+    assert result['asr_ohm_cm2']==pytest.approx(.23)
+    assert result['errors'][1]['rmse_v']<1e-10
+    rows[0]['cell_v']+=.1
+    assert fit().json()['asr_ohm_cm2']==result['asr_ohm_cm2']
+    for row in rows:row['split']='train'
+    assert fit().status_code==422

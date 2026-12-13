@@ -1,14 +1,16 @@
-# Scientific model v1
+# Scientific model v2
+
+These equations describe the PEM baseline. See [research extensions](IMPLEMENTATION.md) for AWE, AEM, steam screening, ASR estimation, balance of plant, dispatch and economics.
 
 This is an original, simplified implementation of standard PEM electrolysis equations, not a reproduction of any reference project's validation. Parameters are illustrative and must be fitted to the actual stack. Software verification is distinct from experimental validation.
 
 ## Domain and units
 
-Temperature 20–85 °C; imposed equal dry H₂/O₂ absolute pressures 1–30 bar; current 0–500 A; active area 200–2000 cm²; cells 1–300. These are numerical prototype bounds, not approved equipment operating limits. Temperatures convert to kelvin internally. Pressure activities are divided by 1 bar. Liquid water activity is one. Gas crossover, humidification, membrane degradation, transport limitations and transient pressure are omitted.
+Temperature 20–85 °C; imposed equal dry H₂/O₂ absolute pressures 1–30 bar; current 0–500 A; active area 200–2000 cm²; cells 1–300. These are numerical prototype bounds, not approved equipment operating limits. Temperatures convert to kelvin internally. Pressure activities are divided by 1 bar. Liquid water activity is one. Gas crossover, humidification, detailed membrane ageing, resolved transport and transient stack pressure are omitted.
 
 ## Charge, mass and voltage
 
-For N series cells at current I and Faradaic efficiency ηF:
+For N total cells across identical stacks of series cells at current I and Faradaic efficiency ηF:
 
 ```
 nH2 [mol/s] = N I ηF / (2 F)
@@ -23,24 +25,25 @@ F = 96485.33212 C/mol; R = 8.314462618 J/(mol K). Molecular masses: H₂ 0.00201
 Erev = 1.229 − 0.0009 (T − 298.15) + RT/(2F) ln(aH2 sqrt(aO2))
 j = I / area_cm2
 ηactivation = RT/(α n F) asinh(j/(2 j0)), with α=0.5 and n=2
-ηohmic = j × ASR
-Vcell = Erev + ηactivation + ηohmic
+ηohmic = j × ASR × (1 + wear_pct/100 + 0.00005 × inlet_us_cm)
+ηtransport = −RT ln(1 − j/3)/(2F)
+Vcell = Erev + ηactivation + ηohmic + ηtransport
 ```
 
-The reversible voltage expression uses a linear temperature approximation and ideal dry-gas activities. Activation is one effective symmetric Butler–Volmer loss, not separately fitted anode and cathode kinetics. Defaults j0=10⁻⁵ A/cm² and ASR=0.18 Ω cm² are assumed constants. No limiting-current or membrane-water model is provided. At zero current, the reported voltage is the reversible open-circuit value and stack electrical power is zero.
+The reversible voltage expression uses a linear temperature approximation and ideal dry-gas activities. Activation is one effective symmetric Butler–Volmer loss, not separately fitted anode and cathode kinetics. Defaults j0=10⁻⁵ A/cm² and ASR=0.18 Ω cm² are assumed constants. The transport term assumes a limiting 3 A/cm². Membrane water transport is unresolved. At zero current, the reported voltage is the reversible open-circuit value and stack electrical power is zero.
 
 ## Energy and dynamics
 
 ```
 Pstack [kW] = N I Vcell / 1000
-Ptotal = Pstack + Paux
+Ptotal = Pstack + Paux + Ppump + Pcompressor
 Preaction [kW] = nH2 × 285830 / 1000
 Qgenerated [W] = 1000 (Pstack − Preaction)
-Qremoved [W] = UA (T − Tcoolant)
-Cthermal dT/dt = Qgenerated − Qremoved
+Qremoved [W] = stacks × UA × cooling_fraction × (T − Tcoolant) + Qambient + Qfeed
+stacks × Cthermal dT/dt = Qgenerated − Qremoved
 ```
 
-Reaction enthalpy is held at 285830 J/mol (standard liquid-water formation magnitude). Sensible/latent stream enthalpies are omitted. Electrical energy not appearing as net reaction enthalpy is assigned to heat; this is a lumped loss assumption, not a model of crossover chemistry. Auxiliaries are excluded from stack heat and treated as an external constant electrical load.
+Reaction enthalpy is held at 285830 J/mol (standard liquid-water formation magnitude). Feed sensible heat uses 4180 J/(kg K). The ambient term uses 3 W/K per energized stack. Other stream enthalpy corrections are omitted. Electrical energy not appearing as net reaction enthalpy is assigned to heat; this is a lumped loss assumption, not a model of crossover chemistry. Auxiliaries are excluded from stack heat and treated as an external constant electrical load.
 
 For each 2-second simulation step, freeze Qgenerated and integrate the linear cooling term exactly:
 
@@ -49,7 +52,7 @@ Teq = Tcoolant + Qgenerated / UA
 Tnext = Teq + (T − Teq) exp(−UA Δt/Cthermal)
 ```
 
-Temperature-dependent heat generation is reevaluated each step. The simulation pauses if its next state would leave 20–85 °C. Pressure does not evolve. The demonstration current follows Ibase × [1 + 0.015 sin(tick/25)], capped at 500 A. This synthetic excitation is explicitly labelled; it is not a measured load.
+Temperature-dependent heat generation is reevaluated each step. The simulation pauses if its next state would leave 20–85 °C. Stack pressure is imposed while tank pressure evolves. The demonstration current follows Ibase × [1 + 0.015 sin(tick/25)], capped at 500 A. This synthetic excitation is explicitly labelled; it is not a measured load.
 
 Mass residual = water − hydrogen − oxygen; energy residual = stack power − reaction enthalpy − cooling − thermal accumulation. These close algebraically and are useful implementation checks, not evidence of physical fidelity.
 
@@ -76,8 +79,8 @@ Three per-channel Isolation Forests train on seeded standard-normal synthetic re
 
 ## Simulated batches in 3D
 
-Choose **Process Simulation → Run new batch in 3D** to start with the entered PEM parameters. In **3D Digital Twin**, select a new current and 1×, 10× or 30×, then choose **New batch**. This uses the current model temperature and other settings, clears demo faults and session diagnostics, and resets elapsed time and totals. The SQLite archive remains available. The initial demo varies current slightly. User-started batches hold the chosen current.
+Choose **Process Simulation → Run new batch in 3D** to start with the entered parameters. In **3D Digital Twin**, select a new current and 1×, 10× or 30×, then choose **New batch**. This uses the current model temperature and other settings, clears demo faults and session diagnostics, and resets elapsed time and totals. The SQLite archive remains available. The initial demo varies current slightly. User-started batches hold the chosen current.
 
-Each two-second update integrates 1, 10 or 30 two-second model steps. The illustrative 100 kg feedwater vessel starts at 65 kg with no refill. The model integrates water consumption, hydrogen and oxygen production and electrical input. It pauses at depletion or before a temperature step leaves the model domain. H₂ produced excludes withdrawals and losses and does not predict storage pressure.
+Each two-second update advances 2, 20 or 60 simulated seconds using the selected time step subject to inventory and thermal boundaries. The illustrative 100 kg feedwater vessel starts at 65 kg with configurable makeup. The model integrates water consumption, hydrogen and oxygen production and electrical input. It pauses at depletion or before a temperature step leaves the model domain. H₂ produced excludes withdrawals and losses and does not predict storage pressure.
 
 **Flow** shows simulated readings and relative motion. Fan and motor speeds and particle travel are visual indicators, not calculated RPM or pipe velocities. Analog dial artwork remains illustrative. Electronic displays show model values. The sensor bridge stays independent.

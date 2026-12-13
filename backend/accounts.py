@@ -61,7 +61,7 @@ def allowed(user, method, path):
         return False
     if method=="GET" or path=="/api/accounts/logout":
         return True
-    if path in ("/api/accounts/studies","/api/research/study","/api/simulate","/api/properties"):
+    if path in ("/api/accounts/studies","/api/research/study","/api/research/calibrate","/api/simulate","/api/properties"):
         return user["role"]!="viewer"
     return user["role"]=="operator" and path in ("/api/config","/api/batch","/api/operation","/api/demo")
 

@@ -2,11 +2,13 @@
 
 Bridging Physical Hydrogen Systems with Digital Intelligence.
 
-A local research prototype with an illustrative PEM hydrogen plant, Python simulation, React/Three.js dashboard, simulated streaming telemetry, CoolProp workbench, and demonstration diagnostics. No RVCE plant measurements or geometry are included. This is not a plant-validated model or safety system.
+A local research prototype with illustrative PEM, AWE and AEM hydrogen plants, Python simulation, React/Three.js dashboard, simulated streaming telemetry, CoolProp workbench, and demonstration diagnostics. No RVCE plant measurements or geometry are included. This is not a plant-validated model or safety system.
+
+[Feature checklist](docs/CHECKLIST.md) · [Release guide, local accounts, experiments and validation](docs/IMPLEMENTATION.md)
 
 ## Windows quick start
 
-1. Install **64-bit Python 3.12** with the Python launcher. Use a WebGL-capable browser.
+1. Install **64-bit Python 3.12** with the Python launcher. For a custom Python installation, set VOLTERA_PYTHON to its absolute python.exe path. Use a WebGL-capable browser.
 2. [Download the latest main ZIP](https://github.com/adityaoutlier5-dotcom/voltera-digital-twin/archive/refs/heads/main.zip) and choose **Extract All** into a new writable folder.
 3. Double-click **START_VOLTERA.bat** or **START.bat**. On first run the launcher creates a private Python environment and installs pinned packages. Keep the window open and allow a few minutes with internet access.
 4. Use the tab opened by the launcher. Open **3D Digital Twin** for **360° Tour**, or **Live Sensor Monitoring** for the sensor bridge. The sidebar shows the build ID.
@@ -57,7 +59,7 @@ Tests check conservation, Faraday production, boundary conditions, thermal stepp
 
 ## Limits
 
-PEM is the only implemented production technology. Exchange current, resistance, heat transfer, auxiliary demand, capital and operating costs are provisional assumptions. Pressure is a boundary condition; balance-of-plant equipment is illustrative, not individually simulated. DWSIM is not integrated. Arbitrary chemistry, mixtures, CFD dispersion, validated remaining useful life, industrial AI training, PostgreSQL deployment, and photogrammetric reconstruction are not implemented. Imported geometry has no automatic asset mapping.
+The liquid models share a process simulator. SOEC is limited to a steam screening point. Exchange current, resistance, heat transfer, auxiliary demand, capital and operating costs are provisional assumptions. Stack pressure is imposed. Storage, pumping and compression use simplified equipment models. DWSIM is not integrated. Arbitrary chemistry, mixtures, CFD dispersion, validated remaining useful life, industrial AI training, PostgreSQL deployment, and photogrammetric reconstruction are not implemented. Imported geometry has no automatic asset mapping.
 
 Configuration/scenario edits are session-local; telemetry persists in `backend/voltera.sqlite3` (maximum 100,000 rows). Legacy untagged samples occupy a separate bounded in-memory buffer and never replace simulated dashboard data. No physical connections are started automatically. Keep this prototype bound to loopback; multi-user deployment needs authentication and security engineering.
 
