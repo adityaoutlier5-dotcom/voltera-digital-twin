@@ -6,6 +6,14 @@ A local research prototype with illustrative PEM, AWE and AEM hydrogen plants, P
 
 [Feature checklist](docs/CHECKLIST.md) · [Release guide, local accounts, experiments and validation](docs/IMPLEMENTATION.md)
 
+## Hosted simulation
+
+[Open the shared demo](https://voltera-woad.vercel.app) · [Backend health](https://voltera-7f0w.onrender.com/api/health)
+
+Vercel builds the frontend folder from main. Render runs one Python worker in Singapore. The browser connects directly over HTTPS and WSS. The origins are paired in frontend/src/endpoint.ts and the Render variable VOLTERA_CLOUD_ORIGIN. If the public domain changes, update both and rebuild. Other installations use same-origin requests.
+
+All visitors share the same simulation, including faults and batch changes. The service may need time to start after inactivity. Cloud history is temporary and capped at 2,500 rows. Use only demo data. The public instance excludes physical ingestion, account management and full-database export. For private experiments, use the local installation.
+
 ## Windows quick start
 
 1. Install **64-bit Python 3.12** with the Python launcher. For a custom Python installation, set VOLTERA_PYTHON to its absolute python.exe path. Use a WebGL-capable browser.

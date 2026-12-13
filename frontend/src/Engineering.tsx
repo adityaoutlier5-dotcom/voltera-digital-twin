@@ -1,3 +1,4 @@
+import {apiFetch, backend, remote} from './endpoint';
 import {Account} from "./Gate";
 import {useContext,useEffect,useState,useRef} from 'react';
 import {ResponsiveContainer,LineChart,Line,XAxis,YAxis,Tooltip,CartesianGrid,Brush,ScatterChart,Scatter} from 'recharts';
@@ -106,13 +107,13 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
  const user=useContext(Account);
  const [runs,setRuns]=useState<Row[]>(()=>user.protected?[]:archive('voltera.studies'));
  async function refresh(){
-  const res=await fetch('/api/accounts/studies');
+  const res=await apiFetch('/api/accounts/studies');
   if(res.ok)setRuns(await res.json());else note('Sign in again to access studies.');
  }
  useEffect(()=>{if(user.protected)void refresh()},[user.protected]);
  async function publish(shared:boolean){
   try{
-   const res=await fetch('/api/accounts/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,p,baseline,form:{...form,parameters:p},shared})});
+   const res=await apiFetch('/api/accounts/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,p,baseline,form:{...form,parameters:p},shared})});
    if(!res.ok)throw Error('Could not save. Check permissions and study inputs.');
    await refresh();note('Study saved.');
   }catch(e){note(String(e))}
@@ -127,7 +128,7 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
  async function run(input:Row=request){
   pending(true);note('');
   try{
-   const res=await fetch('/api/research/study',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+   const res=await apiFetch('/api/research/study',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
    const data=await res.json();
    if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));
    if(data.rows?.length&&!data.rows.some((r:Row)=>Number.isFinite(r[metric])))plot(input.kind==='validation'?'temperature_c':'hydrogen_kg_h');
@@ -170,8 +171,8 @@ export function Engineering({status,page,setPage,history,apply,operate,fault,bat
  <div className="actions">{['Why is temperature changing?','Hydrogen production change','Power consumption','Active alarms','Sensor errors','Latest study','Equation for hydrogen','Optimal setpoint'].map(q=><button key={q} onClick={()=>ask(q)}>{q}</button>)}</div>
  <p className="answer">{answer(query,s,trend.at(-2),result,last)}</p>
  <button onClick={()=>{edit({...form,kind:'grid',axis:'current_a',axis2:'',low:50,high:350});setPage(16)}}>Prepare current sweep</button></section></div>;
- if(page===25)return <div className="eng"><section className="panel"><h3>Runtime identification</h3><Readings row={{build:status.build,commit:status.commit,version:status.version,built:status.built,model:s.model,source:s.source,ticks:status.ticks,run:s.run_id}}/><a href="/api/health" target="_blank">Service health</a><p>{user.name} · {user.role} · {user.protected?'Local accounts':'Single-user demo'}</p>
- {user.protected&&user.role==='administrator'&&<a href="/api/accounts/audit" target="_blank">Activity log</a>}</section>{library}</div>;
+ if(page===25)return <div className="eng"><section className="panel"><h3>Runtime identification</h3><Readings row={{build:status.build,commit:status.commit,version:status.version,built:status.built,model:s.model,source:s.source,ticks:status.ticks,run:s.run_id}}/><a href={backend+'/api/health'} target="_blank">Service health</a><p>{user.name} · {user.role} · {user.protected?'Local accounts':remote?'Public demo':'Single-user demo'}</p>
+ {user.protected&&user.role==='administrator'&&<a href={backend+'/api/accounts/audit'} target="_blank">Activity log</a>}</section>{library}</div>;
  if(page===24)return <div className="eng"><section className="panel"><h3>Guided research session</h3><p>Follow the links in order. Return to Guided demo after each action. These exercises share the current simulation.</p>
  {['Open the plant and try the 360° tour','Select and isolate the electrolyzer','Start a new batch in Control room','Enable Flow and follow both product streams','Compare truth and synthetic measurements','Edit target kW and select power control','Check the measured load response','Choose renewable control and change the start hour','Inject a pump fault','Inspect the trip and clear the fault, reset and start','Ask about active alarms','Check stack wear and operating hours','Run a current sweep','Run the constrained search','Inspect the Pareto frontier','Review annual cash flows','Review carbon intensity','Export a simulation report'].map((v,i)=><button className="guide-step" key={i} onClick={()=>setPage([1,1,13,1,2,13,13,19,13,13,23,6,16,18,18,20,20,11][i])}>{i+1}. {v}</button>)}</section></div>;
 
@@ -240,7 +241,7 @@ function Replay({history,selected,select,batch}:Pick<Props,'history'|'selected'|
   const q=new URLSearchParams({run:String(fields.get('run')).trim(),faults:String(fields.has('faults')),limit:'500'});
   for(const k of ['start','end'])if(fields.get(k))q.set(k,String(new Date(String(fields.get(k))).getTime()/1000));
   try{
-   const response=await fetch('/api/records?'+q,{cache:'no-store'});
+   const response=await apiFetch('/api/records?'+q,{cache:'no-store'});
    if(!response.ok)throw Error('Check time range and server version.');
    const data=await response.json();
    if(!data.length){info('No matches. Current recording retained.');return}
@@ -255,7 +256,7 @@ function Replay({history,selected,select,batch}:Pick<Props,'history'|'selected'|
  <label>From (local)<input type="datetime-local" name="start"/></label><label>Until<input type="datetime-local" name="end"/></label>
  <input name="run" aria-label="Run ID" placeholder={r.run_id||'Run ID'}/><label><input type="checkbox" name="faults"/> Faults only</label>
  <button>Search recordings</button><button type="button" onClick={()=>json(rows,'recording')}>Export window</button>
- <a href="/api/records/backup">Download all simulation records</a></form><p role="status">{msg}</p>
+ {!remote&&<a href={backend+'/api/records/backup'}>Download all simulation records</a>}</form><p role="status">{msg}</p>
  <p>Playback uses one saved frame per 0.9 seconds. Branch starts a new inventory with these parameters. Live simulation continues separately.</p>
  <input type="range" aria-label="History frame" min={0} max={rows.length-1} value={i} onChange={e=>{toggle(false);seek(+e.target.value)}}/>
  <div className="actions"><button onClick={()=>{if(i===rows.length-1)seek(0);toggle(!play)}}>{play?'Pause replay':'Play recording'}</button><button onClick={()=>mark(i)}>Pin comparison</button><button onClick={()=>{toggle(false);load(history);seek(history.length-1);mark(0)}}>Refresh window</button><button onClick={()=>json(r,'snapshot')}>Save snapshot</button><button disabled={!r.parameters} onClick={()=>batch(r.parameters,1)}>Branch batch</button></div>
@@ -277,7 +278,7 @@ function Calibration({p,set}:{p:Row;set:(p:Row)=>void}){
     if(cells.length!==5||cells.some(v=>!v))throw Error('Check CSV row '+(i+2));
     return Object.fromEntries(header.split(',').map((k,j)=>[k,cells[j]]));
    });
-   const response=await fetch('/api/research/calibrate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({parameters:p,rows})});
+   const response=await apiFetch('/api/research/calibrate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({parameters:p,rows})});
    const result=await response.json();
    if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Check CSV units, splits and numerical limits.');
    show({...result,filename:file.name,parameters:p});note('Fit complete. No change to live simulation.');

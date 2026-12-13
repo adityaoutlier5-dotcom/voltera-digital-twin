@@ -1,9 +1,10 @@
+import {apiFetch} from './endpoint';
 import {useEffect,useState} from 'react';
 type Test={test:number;mae:number;rmse:number;kept:number;trace:number[][]};
 type Data={training:{kept:number};temp95:number;tests:Test[]};
 export function useReference(){
  const [data,setData]=useState<Data>(),[index,setIndex]=useState(0),[test,setTest]=useState(0),[playing,setPlaying]=useState(false),[enabled,setEnabled]=useState(false);
- useEffect(()=>{fetch('/api/reference').then(r=>r.json()).then(d=>{if(d.tests?.length)setData(d);}).catch(()=>setData(undefined));},[]);
+ useEffect(()=>{apiFetch('/api/reference').then(r=>r.json()).then(d=>{if(d.tests?.length)setData(d);}).catch(()=>setData(undefined));},[]);
  const run=data?.tests[test],row=run?.trace[index];
  useEffect(()=>{
   if(!playing||!run)return;

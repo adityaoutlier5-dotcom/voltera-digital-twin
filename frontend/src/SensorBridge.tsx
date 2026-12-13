@@ -1,3 +1,4 @@
+import {apiFetch} from './endpoint';
 import {useEffect,useState} from 'react';
 export type SensorEvent={id:number;tag:string;asset:string;origin:string;message:string;opened:number;cleared:number|null;acknowledged:number|null};
 type Channel={timestamp:number|null;minimum:number;maximum:number;stale_after_s:number;monitored?:boolean;alarm_high?:number;alarm_low?:number;id:string;label:string;asset_id:string;quality:string;value:number|null;unit:string;origin:string|null;age_s:number|null;source:string|null};
@@ -6,7 +7,7 @@ export function useBridge(){
  const [channels,setChannels]=useState<Channel[]>([]);
  const [info,setInfo]=useState('Checking bridge…'),[error,setError]=useState(''),[enabled,setEnabled]=useState(false);
  useEffect(()=>{
-  fetch('/api/integration/status').then(async r=>{
+  apiFetch('/api/integration/status').then(async r=>{
    if(!r.ok)throw Error('Bridge unavailable. Restart the updated server.');
    const data=await r.json();setEnabled(data.enabled);
    setInfo(data.configured_tags+' mapped tags · '+(data.enabled?'Authentication required':'Locked · configure VOLTERA_INGEST_TOKEN and restart'));
@@ -17,7 +18,7 @@ export function useBridge(){
   let closed=false,timer:number;
   const poll=async()=>{
    try{
-    const r=await fetch('/api/integration/snapshot',{headers:{'X-Ingest-Token':session},cache:'no-store',signal:AbortSignal.timeout(4500)});
+    const r=await apiFetch('/api/integration/snapshot',{headers:{'X-Ingest-Token':session},cache:'no-store',signal:AbortSignal.timeout(4500)});
     const data=await r.json();
     if(closed)return;
     if(!r.ok){setSession('');throw Error(data.detail||'Authentication failed');}
@@ -29,7 +30,7 @@ export function useBridge(){
  },[session]);
  async function acknowledge(id:number){
   try{
-   const r=await fetch('/api/integration/events/'+id+'/ack',{method:'POST',headers:{'X-Ingest-Token':session}});
+   const r=await apiFetch('/api/integration/events/'+id+'/ack',{method:'POST',headers:{'X-Ingest-Token':session}});
    if(!r.ok)throw Error('Acknowledgement failed');
    setEvents(old=>old.map(e=>e.id===id?{...e,acknowledged:Date.now()/1000}:e));
   }catch(e){setError(String(e));}
@@ -64,7 +65,7 @@ function LimitEditor({rows,session}:{rows:Channel[];session:string}){
   const number=(key:string)=>fields.get(key)===''?null:Number(fields.get(key));
   setMessage('Saving...');
   try{
-   const response=await fetch('/api/integration/tags/'+tag.id+'/limits',{
+   const response=await apiFetch('/api/integration/tags/'+tag.id+'/limits',{
     method:'PUT',headers:{'Content-Type':'application/json','X-Ingest-Token':session},
     body:JSON.stringify({monitored:fields.has('monitor'),alarm_low:number('low'),alarm_high:number('high'),stale_after_s:number('age')})
    });
