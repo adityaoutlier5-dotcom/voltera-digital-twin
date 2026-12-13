@@ -21,12 +21,17 @@ if (-not (Test-VolteraPython $python)) {
         throw 'This virtual environment is not usable with Python 3.12 x64. Extract the ZIP into a new folder and start there.'
     }
     Write-Host 'Creating Python 3.12 environment for this copy...'
-    if (Test-VolteraPython 'py.exe' @('-3.12')) {
+    if ($env:VOLTERA_PYTHON) {
+        if (-not (Test-VolteraPython $env:VOLTERA_PYTHON)) {
+            throw 'VOLTERA_PYTHON must point to a working 64-bit Python 3.12 executable.'
+        }
+        & $env:VOLTERA_PYTHON -m venv .venv
+    } elseif (Test-VolteraPython 'py.exe' @('-3.12')) {
         & py.exe -3.12 -m venv .venv
     } elseif (Test-VolteraPython 'python.exe') {
         & python.exe -m venv .venv
     } else {
-        throw 'Install Python 3.12 (64-bit) with the Python launcher from python.org, then run START_VOLTERA.bat again.'
+        throw 'Install Python 3.12 (64-bit) with the Python launcher from python.org or set VOLTERA_PYTHON to its full executable path, then run START_VOLTERA.bat again.'
     }
     if ($LASTEXITCODE -ne 0) { throw 'Could not create .venv. Extract the ZIP to a writable folder.' }
 }
