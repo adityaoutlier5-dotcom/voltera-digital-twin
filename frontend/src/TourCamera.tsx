@@ -8,11 +8,11 @@ import type {Asset} from './plantCatalog';
 
 export type CameraTools={rotate:(degrees:number)=>void;zoom:(scale:number)=>void};
 type Props={
- asset?:Asset;model:THREE.Group|null;plan:boolean;speed:number;home:number;
+ isolated?:boolean;asset?:Asset;model:THREE.Group|null;plan:boolean;speed:number;home:number;
  tools:RefObject<CameraTools|null>;dial:RefObject<HTMLOutputElement|null>;stop:()=>void;
 };
 const up=new THREE.Vector3(0,1,0);
-export function TourCamera({asset,model,plan,speed,home,tools,dial,stop}:Props){
+export function TourCamera({asset,isolated,model,plan,speed,home,tools,dial,stop}:Props){
  const controls=useRef<Controls>(null);
  const {camera,size,scene}=useThree();
  const last=useRef<{key:string;fit:number;model:THREE.Group|null}|null>(null);
@@ -20,15 +20,16 @@ export function TourCamera({asset,model,plan,speed,home,tools,dial,stop}:Props){
  useLayoutEffect(()=>{
   const c=controls.current!;
   const obj=model|| (asset&&scene.getObjectByName('equipment-'+asset.id));
-  const bounds=obj?new THREE.Box3().setFromObject(obj):new THREE.Box3(new THREE.Vector3(-8.75,-.5,-6.3),new THREE.Vector3(8.75,4,4.9));
+  const bounds=obj?new THREE.Box3().setFromObject(obj):new THREE.Box3(new THREE.Vector3(-8.75,-.5,-6.3),new THREE.Vector3(8.75,4.85,4.9));
   const center=bounds.getCenter(new THREE.Vector3()),extent=bounds.getSize(new THREE.Vector3());
-  const pitch=plan?Math.PI/2-.001:asset?.28:.37;
+  const vessel=isolated&&asset&&['tank','separator','storage'].includes(asset.type);
+  const pitch=plan?Math.PI/2-.001:vessel?.095:asset?.28:.37;
   const radius=Math.hypot(extent.x,extent.z)/2;
   const aspect=size.width/Math.max(1,size.height);
   const stage=!plan&&!obj?stageFit(radius,extent.y/2,aspect,pitch):null;
-  const fit=stage?.distance??fitDistance(radius,extent.y/2,aspect,pitch);
+  const fit=stage?.distance??fitDistance(radius,extent.y/2,aspect,pitch)*(vessel&&!plan?.87:1);
   if(stage)center.y-=stage.shift;
-  const key=[asset?.id,plan,home].join('/');
+  const key=[asset?.id,plan,home,isolated].join('/');
   const prev=last.current;
   c.minDistance=asset?.38:1.5;
   c.maxDistance=Math.max(fit*2,65);
@@ -47,7 +48,7 @@ export function TourCamera({asset,model,plan,speed,home,tools,dial,stop}:Props){
    zoom(scale){camera.position.sub(c.target).multiplyScalar(scale).add(c.target);c.update();}
   };
   return()=>{tools.current=null;};
- },[asset,model,plan,home,size.width,size.height,camera,scene,tools]);
+ },[asset,isolated,model,plan,home,size.width,size.height,camera,scene,tools]);
  useFrame((_,dt)=>{
   const c=controls.current!;
   const step=THREE.MathUtils.clamp(remaining.current,-dt*3,dt*3);

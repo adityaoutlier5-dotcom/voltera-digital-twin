@@ -60,10 +60,35 @@ export default function App(){
  useEffect(()=>{window.scrollTo({top:0})},[page]);
  const inspect=(id:string)=>{search('');setPalette(false);setSelected(id);setPage(1);setLocate(n=>n+1);requestAnimationFrame(()=>document.querySelector('.enhanced-plant')?.scrollIntoView({block:'center'}));};
  const drill=<AlarmTests selected={selected} run={(fault,id)=>void control(!!status?.running,fault,id)}/>;
- const plant=<Plant feed={{busy,change:body=>void act(async()=>{
+ const [whole,setWhole]=useState(false);
+ const startWhole=()=>act(async()=>{
+  if(!status||connection!=='STREAM CONNECTED')throw Error('Wait for the simulation to connect.');
+  if(s.phase==='tripped')throw Error('Clear the simulated fault and reset the trip in Control Room before starting.');
+  if(status.thermal_limit||(s.available_kg<=0&&!s.demand_setting_kg_h)||(s.water_level_pct<=0&&!s.feed_setting_kg_h))
+   throw Error('Batch limit reached. Check the tank levels and temperature or start a new batch.');
+  const unlock=monitor.audio?Promise.resolve():monitor.toggle();
+  if(['stopped','standby','stopping'].includes(s.phase)){
+   setStatus(await api('operation',{action:'start'}));
+  }else if(!status.running){
+   await api('demo',{running:true,fault:status.fault,failed_asset:status.failed_asset});
+   setStatus(await api('status'));
+  }
+  await unlock;
+  setWhole(true);
+ });
+ const plant=<Plant audio={{...monitor.deviceAudio,whole,setWhole,busy,startWhole,pause:()=>control(false)}} feed={{busy,phase:s.phase,mode:action=>void act(async()=>{
+  if(!status||connection!=='STREAM CONNECTED')throw Error('Wait for the simulation to connect.');
+  if(s.phase==='tripped'||status.thermal_limit)throw Error('Check the Control Room before changing the operating mode.');
+  if(action==='start'&&((s.water_level_pct<=0&&!s.feed_setting_kg_h)||(s.available_kg<=0&&!s.demand_setting_kg_h)))throw Error('Check water and storage capacity before restarting.');
+  if(action==='standby'&&s.feed_setting_kg_h<=0){
+   const inlet=await api('operation',{action:'inlet',makeup_kg_h:120});
+   setStatus(inlet);setDraft(d=>({...d,makeup_kg_h:inlet.parameters.makeup_kg_h}));
+  }
+  setStatus(await api('operation',{action}));
+ }),change:body=>void act(async()=>{
   const next=await api('operation',body);
   setStatus(next);
-  if(body.action==='inlet')setDraft(d=>({...d,makeup_kg_h:next.parameters.makeup_kg_h}));
+  if(body.action!=='speed')setDraft(d=>({...d,makeup_kg_h:next.parameters.makeup_kg_h,demand_kg_h:next.parameters.demand_kg_h}));
  })}} initialFocus={page===1&&locate>0} key={locate} alarmIds={monitor.assets} frame={s} connected={connection==='STREAM CONNECTED'} detailed={page===1} selected={selected} onSelect={setSelected} fault={status?.fault||'none'} running={Boolean(status?.running)&&connection==='STREAM CONNECTED'}/>;
  const equipment=<Inspector asset={asset} s={s} history={history} select={setSelected} open={go} inspect={inspect} detailed={page===1} alarm={monitor.assets.includes(asset.id)||assetInFault(asset,s.fault)}/>;
  const alerts=<div className="alerts">{s.alerts?.length?s.alerts.map((a:Row,i:number)=><div className={'alert '+a.severity} key={i}><AlertTriangle size={17}/><div><strong>{a.asset} · {a.severity}</strong><p>{a.message}</p></div></div>):<div className="alert"><ShieldCheck size={21}/><div><strong>No active simulation alarms</strong><p>External readings and research replay have separate alerts.</p></div></div>}</div>;

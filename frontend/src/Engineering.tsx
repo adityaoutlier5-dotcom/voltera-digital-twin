@@ -45,6 +45,8 @@ function Plot({rows,x,y,scatter=false}:{rows:Row[];x:string;y:string;scatter?:bo
 }
 
 const nodes:[string,number,number,string,string][]=[
+ ['PV-101',80,-65,'pv_output_kw','kW'],['WG-101',258,-65,'wind_output_kw','kW'],['BAT-101',436,-65,'battery_kwh','kWh'],
+ ['EC-101',169,176,'outlet_us_cm','µS/cm'],['P-103',614,715,'return_kg_h','kg/h'],['FL-101',258,715,'return_kg_h','kg/h'],
  ['WT-101',80,95,'outlet_us_cm','µS/cm'],['TK-101',258,95,'water_level_pct','%'],['P-101',436,95,'head_m','m'],
  ['FT-101',614,95,'water_kg_h','kg/h'],['FV-101',792,95,'valve_pct','%'],
  ['PS-101',80,254,'stack_power_kw','kW'],['EL-101',436,254,'temperature_c','°C'],
@@ -54,22 +56,24 @@ const nodes:[string,number,number,string,string][]=[
  ['P-102',80,562,'cooling_l_min','L/min'],['GD-101',436,562,'hydrogen_concentration_pct','%'],
  ['H2-101',614,562,'stored_kg','kg'],['C-101',792,562,'compressor_kw','kW']];
 const paths=[
- ['#56c9ef','M80 95H792V170H436V254','Water · kg/h',560,162],
+ ['#56c9ef','M80 95V176H225V95H792V170H436V254','Water · kg/h',560,162],
  ['#efb15d','M436 254H792','O₂',686,242],
  ['#c6a1ff','M80 254H436','DC power',182,242],
  ['#aadb73','M436 254V408H792V562H614','Hydrogen',448,333],
  ['#56d8c4','M80 408V562H258V408V254','Coolant',145,550],
- ['#fd9479','M436 254V330H191V408H80','Heat',212,321]
+ ['#fd9479','M436 254V330H191V408H80','Heat',212,321],
+ ['#c6a1ff','M436 -65H0V254H80','Supply',12,-11],
+ ['#56c9ef','M614 254V312H872V715H-8V131H258V95','Water recovery',350,701]
 ] as const;
 export function Diagram({s,selected,select,inspect,pid,alarms}:{s:Row;selected:string;select:(id:string)=>void;inspect:(id:string)=>void;pid:boolean;alarms:string[]}){
  const asset=assets.find(a=>a.id===selected)!;
  return <div className="eng"><section className="panel">
  <div className="actions"><h3>{pid?'Instrumentation · training schematic':'Material & energy routes'}</h3><button onClick={()=>inspect(selected)}>Inspect {selected} in 3D</button></div>
  <p>SIMULATED · {asset.name} · {asset.description}</p>
- <div className="eng-drawing"><svg viewBox="0 0 880 635" aria-label={pid?'Training instrumentation diagram':'Process flow diagram'}>
+ <div className="eng-drawing"><svg viewBox="-18 -120 918 900" aria-label={pid?'Training instrumentation diagram':'Process flow diagram'}>
  <defs>{paths.map(([color],i)=><marker key={i} id={'end'+i} orient="auto" markerWidth="8" markerHeight="8" refX="5" refY="3"><path d="M0 0L6 3L0 6Z" fill={color}/></marker>)}</defs>
  {paths.map(([color,d,title,x,y],i)=><g key={i}><path d={d} fill="none" stroke={color} strokeWidth="2.5"/><text x={x} y={y} fill={color}>{title}</text></g>)}
- {[[161,95,0,0],[339,95,0,0],[517,95,0,0],[695,95,0,0],[614,170,0,180],[436,213,0,90],[527,254,1,0],[705,254,1,0],[350,254,2,0],[436,361,3,90],[526,408,3,0],[704,408,3,0],[792,506,3,90],[705,562,3,180],[80,501,4,90],[258,482,4,-90],[330,330,5,180]].map(([x,y,i,a],n)=><path key={n} transform={`translate(${x} ${y}) rotate(${a})`} d="M-10 0H5" stroke={paths[i][0]} strokeWidth={2} markerEnd={`url(#end${i})`}/>)}
+ {[[80,139,0,90],[339,95,0,0],[517,95,0,0],[695,95,0,0],[614,170,0,180],[436,213,0,90],[527,254,1,0],[705,254,1,0],[350,254,2,0],[436,361,3,90],[526,408,3,0],[704,408,3,0],[792,506,3,90],[705,562,3,180],[80,501,4,90],[258,482,4,-90],[330,330,5,180],[176,-65,6,180],[446,715,7,180]].map(([x,y,i,a],n)=><path key={n} transform={`translate(${x} ${y}) rotate(${a})`} d="M-10 0H5" stroke={paths[i][0]} strokeWidth={2} markerEnd={`url(#end${i})`}/>)}
  {pid&&<g><path strokeDasharray="5 4" fill="none" stroke="#ded3ff" d="M436 196H258V362M436 196H80V217M614 508H436V530"/><text x={269} y={187} fill="#e1d4fa">{s.parameters.control} · PID</text></g>}
  {nodes.map(([id,x,y,k,u])=>{
   const a=assets.find(v=>v.id===id)!,sensor=s.sensors?.find((v:Row)=>v.asset===id);
@@ -79,7 +83,7 @@ export function Diagram({s,selected,select,inspect,pid,alarms}:{s:Row;selected:s
    {pid&&sensor&&<><path d="M0 -31V-39" stroke={color} strokeDasharray="3 2"/><circle cy="-58" r="23" fill="#101e29" stroke={sensor.quality==='good'?color:'#ff8e74'}/><text y="-55" fontSize="9" textAnchor="middle" fill={color}>{sensor.tag}</text></>}
    <rect x="-68" y="-30" width="136" height="60" rx={a.type==='pump'?28:8} stroke={color} strokeWidth={selected===id?3:1} fill={alarms.includes(id)?'#552435':selected===id?'#2d4b51':'#112735'}/>
    <text textAnchor="middle" y="-9" fill={color}>{id}</text>
-   <text textAnchor="middle" y="14" fill="#f6fbff">{pid&&sensor?sensor.quality==='good'?fmt(sensor.reading)+' '+sensor.unit:sensor.quality:fmt(s[k])+' '+u}</text>
+   <text textAnchor="middle" y="14" fill="#f6fbff">{pid&&sensor?sensor.quality==='good'?fmt(sensor.reading)+' '+sensor.unit:sensor.quality:id==='EC-101'&&s.conductivity_online===0?'offline':fmt(s[k])+' '+u}</text>
   </g>})}
  </svg></div>
  <Readings row={s} keys={['phase','bottleneck','purity_pct','oxygen_pct','mass_residual_kg_h','energy_residual_kw','water_residual_kg','gas_residual_kg']}/>

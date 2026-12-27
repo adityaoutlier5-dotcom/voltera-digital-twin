@@ -92,7 +92,18 @@ const groups:Partial<Record<Asset['type'],Signal[]>>={
 };
 export function Inspector({s,asset,history,alarm,select,open,inspect,detailed}:{s:Row;asset:Asset;history:Row[];alarm:boolean;select:(id:string)=>void;open:(i:number)=>void;inspect:(id:string)=>void;detailed:boolean}){
  const i=assets.indexOf(asset),color=serviceColors[asset.service];
- const list:Signal[]=asset.id==='P-102'||asset.type==='exchanger'?groups.cooler!:groups[asset.type]||[];
+ const related:Record<string,Signal[]>={
+  'PV-101':[['pv_output_kw','Solar','kW'],['curtailed_kw','Unused generation','kW']],
+  'WG-101':[['wind_output_kw','Wind','kW'],['grid_kw','Grid import','kW']],
+  'BAT-101':[['battery_kw','Discharge (+) / charge (−)','kW'],['battery_capacity_kwh','Capacity','kWh']],
+  'P-103':[['pump_flow_kg_h','Feed capacity','kg/h'],['water_kg_h','Consumed','kg/h'],['return_kg_h','Recovered','kg/h']],
+  'FL-101':[['return_kg_h','Filter throughput','kg/h']],
+  'EC-101':[['conductivity_online','Transmitter online',''],['outlet_us_cm','Treatment estimate','µS/cm']],
+  'VS-101':[['oxygen_kg_h','Oxygen outlet','kg/h'],['oxygen_pct','Estimated oxygen','%']],
+  'GS-101':[['hydrogen_kg_h','Hydrogen','kg/h',3],['pressure_bar','Gas pressure','bar']],
+  'O2-101':[['oxygen_kg_h','Oxygen','kg/h'],['return_kg_h','Water recovery','kg/h']],
+ };
+ const list:Signal[]=related[asset.id]??(asset.id==='P-102'||asset.type==='exchanger'?groups.cooler!:groups[asset.type]||[]);
  const signals:Row[]=(s.sensors||[]).filter((r:Row)=>r.asset===asset.id);
  const [tab,setTab]=useState(0);
  const data=list.length?list:signals.map((r:Row):Signal=>[r.metric,r.tag,r.unit,3]);
@@ -104,7 +115,7 @@ export function Inspector({s,asset,history,alarm,select,open,inspect,detailed}:{
   <div className="ops-inset">
    <div className="ops-tag"><code>{asset.id}</code><span>{asset.service}</span>{alarm&&<b>ALERT</b>}</div>
    <label className="ops-picker"><select aria-label="Select equipment" value={asset.id} onChange={e=>select(e.target.value)}>{assets.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><ChevronDown size={16}/></label>
-   <div className="ops-output"><div><strong>{format(s[asset.metric],asset.metric.includes('kg')?3:2)}</strong><small>{asset.unit}</small></div><Trace metric={asset.metric} rows={history} color={color}/></div>
+   <div className="ops-output"><div><strong>{asset.id==='EC-101'&&s.conductivity_online===0?'OFFLINE':format(s[asset.metric],asset.metric.includes('kg')?3:2)}</strong><small>{asset.unit}</small></div><Trace metric={asset.metric} rows={history} color={color}/></div>
   </div>
   <div className="ops-subtabs">{['Readings','Sensors','Details'].map((name,n)=><button aria-pressed={tab===n} key={name} onClick={()=>setTab(n)}>{name}</button>)}</div>
   <div className="ops-readings">

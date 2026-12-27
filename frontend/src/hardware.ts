@@ -227,6 +227,18 @@ export function build(kind:AssetType,h:number){
   rod('amber',[0,1.52,0],.084,.131,Y,6);
   rod('iron',[0,1.418,0],.062,.076);
   tube('rubber',[[.203,1.76,0],[.262,1.73,0],[.255,1.35,0],[.075,1.12,0],[.05,.21,0]],.015);
+ }else if(kind==='solar'){
+  box('enamel',[0,1.12,0],[2.8,.1,1.55],[-.47,0,0]);
+  for(const x of sides)box('steel',[x,.62,0],[.1,1,.1]);
+ }else if(kind==='wind'){
+  rod('white',[0,1.72,0],.12,3.1);
+  box('steel',[0,3.25,0],[.44,.44,.7]);
+ }else if(kind==='battery'){
+  box('iron',[0,.9,0],[1.32,1.56,.85]);
+  for(let i=0;i<6;i++)box('steel',[0,.36+.19*i,.43],[1.18,.16,.12]);
+ }else if(kind==='filter'){
+  rod('white',[0,.97,0],.27,1.48);
+  for(const y of [.5,1.63])rod('iron',[0,y,0],.32,.08);
  }else if(kind==='vent'){
   for(const k of sides)for(const j of sides)nut([k*.23,.171,j*.23],Y,.044);
   for(const y of [.23,.78,2.92])rod('steel',[0,y,0],.161,.063);

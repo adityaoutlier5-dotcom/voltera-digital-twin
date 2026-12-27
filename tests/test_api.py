@@ -128,3 +128,28 @@ def test_full_tank_only_replaces_outflow(client):
         s=main.state['snapshot']
         assert s['water_level_pct']==pytest.approx(100)
         assert s['water_net_kg_h']==0 and s['inlet_kg_h']==s['water_kg_h']
+
+def test_live_rates_and_reserve_alarms(client):
+    def rates(water, demand):
+        return client.post('/api/operation',json=dict(action='rates',makeup_kg_h=water,demand_kg_h=demand))
+    client.post('/api/batch',json={'parameters':{'makeup_kg_h':120}})
+    main.tick()
+    before=main.state['snapshot']
+    start=rates(0,.6).json()['snapshot']
+    assert start['stored_kg']==before['stored_kg'] and start['delivery_kg_h']==.6
+    assert {'TK-101','H2-101'}<={a['asset'] for a in start['alerts']}
+    main.tick()
+    end=main.state['snapshot']
+    assert end['water_level_pct']<start['water_level_pct'] and end['stored_kg']<start['stored_kg']
+    assert end['hydrogen_total_kg']==pytest.approx(end['stored_kg']+end['delivered_kg'])
+    assert not rates(120,0).json()['snapshot']['alerts']
+    main.state['batch']['water_level_pct']=19
+    assert rates(0,0).json()['snapshot']['alerts'][0]['severity']=='critical'
+    for bad in (-1,101,None):
+        assert rates(0,bad).status_code==422
+    main.state['batch']['water_level_pct']=0
+    rates(120,100)
+    assert client.post('/api/operation',json={'action':'start'}).json()['running']
+    main.tick()
+    assert main.state['snapshot']['water_level_pct']>0
+    assert main.state['snapshot']['stored_kg']==0

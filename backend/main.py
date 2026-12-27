@@ -51,7 +51,7 @@ def tick(advance=True):
             values,p,dt=process.step(p,batch,unit,fault,failed,0)
             break
         remaining-=dt
-        if batch['water_level_pct']<1e-9 or unit['stored_kg']>=p.storage_kg-1e-10 and values['hydrogen_kg_h']>p.demand_kg_h:
+        if (batch['water_level_pct']<1e-9 and (advance or values['inlet_kg_h']<=0)) or unit['stored_kg']>=p.storage_kg-1e-10 and values['hydrogen_kg_h']>p.demand_kg_h:
             if batch['water_level_pct']<1e-9:batch['water_level_pct']=0.
             state['running']=False
             break
@@ -81,6 +81,18 @@ def tick(advance=True):
         alerts.append(dict(severity='critical',asset='EL-101',message='Simulated trip latched. Clear the cause and reset in Control Room.'))
     if not state['running'] and values['available_kg']<1e-9:
         alerts.append(dict(severity='warning',asset='H2-101',message='Storage batch full. Change demand or start a new batch.'))
+    level=batch['water_level_pct']
+    if level<=0:
+        alerts.append(dict(asset='TK-101',severity='critical',message='Water tank empty. Open inlet and resume to refill.'))
+    elif level<=20:
+        alerts.append(dict(asset='TK-101',severity='critical',message='Low water reserve (20% or less). Check treated supply.'))
+    elif state['running'] and values['water_net_kg_h'] < -1e-8:
+        alerts.append(dict(asset='TK-101',severity='warning',message='Water level falling. Consumption exceeds treated inlet.'))
+    if state['running'] and p.demand_kg_h>values['hydrogen_kg_h']+1e-8:
+        if unit['stored_kg']<1e-10:
+            alerts.append(dict(asset='H2-101',severity='warning',message='Storage empty. Delivery limited to current production.'))
+        else:
+            alerts.append(dict(asset='H2-101',severity='warning',message='Hydrogen reserve falling. Delivery exceeds production.'))
     values['sensors']=process.sample(parameters,values,state.setdefault('_measure',{}),fault)
     for alert in alerts:
         alert['code']=alert['asset']+'-'+alert['message'].split('.')[0]
@@ -256,10 +268,12 @@ async def demo(body: Control):
     if changed:
         record_event('Fault - '+body.fault)
         tick(False)
+    if not changed: tick(False)
     return {'running':state['running'],'fault':state['fault']}
 
 class Operation(BaseModel):
-    action: Literal['start','stop','standby','trip','reset','inlet','speed']
+    action: Literal['start','stop','standby','trip','reset','inlet','rates','speed']
+    demand_kg_h: float | None=Field(None,ge=0,le=100,allow_inf_nan=False)
     makeup_kg_h: float | None=Field(None,ge=0,le=200,allow_inf_nan=False)
     speed: Literal[1,10,30] | None=None
 
@@ -271,8 +285,13 @@ def record_event(message):
 @app.post('/api/operation')
 async def operate(body:Operation):
     global parameters
-    if body.action in ('inlet','speed'):
-        if body.action=='inlet':
+    if body.action in ('inlet','rates','speed'):
+        if body.action=='rates':
+            if body.makeup_kg_h is None or body.demand_kg_h is None:
+                raise HTTPException(422,'Set both water supply and hydrogen demand.')
+            parameters=parameters.model_copy(update=dict(makeup_kg_h=body.makeup_kg_h,demand_kg_h=body.demand_kg_h))
+            record_event(f'Raw water {body.makeup_kg_h:g} kg/h, H2 demand {body.demand_kg_h:g} kg/h')
+        elif body.action=='inlet':
             if body.makeup_kg_h is None:
                 raise HTTPException(422,'Specify untreated water in kg/h.')
             parameters=parameters.model_copy(update={'makeup_kg_h':body.makeup_kg_h})
@@ -289,7 +308,7 @@ async def operate(body:Operation):
         raise HTTPException(409,'Clear the training fault before reset.')
     if unit['phase']=='tripped' and body.action not in ('reset','trip'):
         raise HTTPException(409,'Reset the simulated trip first.')
-    if body.action=='start' and state['batch']['water_level_pct']<=0:
+    if body.action=='start' and state['batch']['water_level_pct']<=0 and parameters.makeup_kg_h<=0:
         raise HTTPException(409,'Start a new batch with feedwater.')
     if body.action=='start' and unit['phase'] in ('standby','stopped'):
         unit['cycles']+=1

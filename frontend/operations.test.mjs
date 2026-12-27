@@ -60,3 +60,39 @@ test('tank follows measured samples, stops zero flow and shows offline status',(
  assert.match(ui(false),/Offline/);
  assert.match(ui(false),/disabled/);
 });
+test('each asset opens its hydrogen technology stage with its own tag and no missing numbers',async()=>{
+ const {default:Guide}=await server.ssrLoadModule('/src/HydrogenGuide.tsx');
+ const frame=new Proxy({},{get:()=>12});
+ for(const asset of assets){
+  const html=render(h(Guide,{frame,selected:asset.id,inspect:()=>{}}));
+  assert.ok(html.includes(asset.id),asset.id);
+  assert.doesNotMatch(html,/NaN|undefined/);
+  assert.equal((html.match(/aria-pressed="true"/g)||[]).length,2);
+ }
+});
+
+test('water only, electrolysis, gas delivery and stop are distinct live states',async()=>{
+ const {processState}=await server.ssrLoadModule('/src/waterMath.ts');
+ const f={inlet_kg_h:102,water_kg_h:0,water_level_pct:65,hydrogen_kg_h:0,stored_kg:.5,available_kg:9.5,delivery_kg_h:0};
+ const fill=processState(f,true,true);
+ assert.equal(fill.production,'Water only');
+ assert.equal(fill.storage,'Holding');
+ assert.equal(fill.fraction,.05);
+ const on={...f,water_kg_h:3.6,hydrogen_kg_h:.4,oxygen_kg_h:3.2};
+ assert.equal(processState(on,true,true).storage,'Storing');
+ assert.equal(processState({...on,delivery_kg_h:.7},true,true).storage,'Delivering');
+ assert.equal(processState({...on,inlet_kg_h:0},true,true).waterStatus,'Draining');
+ assert.equal(processState({...on,inlet_kg_h:3.6,water_level_pct:100},true,true).waterStatus,'Full · replacing');
+ for(const pause of [processState(on,false,true),processState(on,true,false)]){
+  assert.equal(pause.inlet+pause.gas+pause.consumed+pause.oxygen+pause.delivered,0);
+  assert.equal(pause.stored,.5);
+  assert.equal(pause.level,.65);
+ }
+ const {default:Live}=await server.ssrLoadModule('/src/LiveProcess.tsx');
+ const view=frame=>render(h(Live,{frame,running:true,connected:true,inspect(){}}));
+ assert.match(view(f),/Water only/);
+ assert.doesNotMatch(view(f),/lp-rise/);
+ assert.match(view(on),/Producing H₂/);
+ assert.match(view(on),/lp-rise/);
+ assert.doesNotMatch(view({...on,water_level_pct:100}),/lp-jet/);
+});

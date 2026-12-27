@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DB=Path(__file__).resolve().parent/'integration.sqlite3'
 router=APIRouter(prefix='/api/integration',tags=['Read-only sensor integration'])
-ASSETS={'WT-101','TK-101','P-101','EL-101','HX-101','GS-101','PU-101','C-101','H2-101','CL-101','PS-101','O2-101','VS-101','FV-101','FT-101','PT-101','GD-101','P-102'}
+ASSETS={'WT-101','TK-101','P-101','EL-101','HX-101','GS-101','PU-101','C-101','H2-101','CL-101','PS-101','O2-101','VS-101','FV-101','FT-101','PT-101','GD-101','P-102','PV-101','WG-101','BAT-101','P-103','FL-101','EC-101'}
 UNITS={'temperature':'°C','pressure':'bar','flow':'kg/h','voltage':'V','current':'A','hydrogen_concentration':'%','water_level':'%','vibration':'mm/s','power':'kW'}
 CONVERSIONS={'temperature':{'°C':(1,0),'K':(1,-273.15),'°F':(5/9,-32*5/9)},'pressure':{'bar':(1,0),'kPa':(.01,0),'Pa':(.00001,0)},'flow':{'kg/h':(1,0),'kg/s':(3600,0)},'voltage':{'V':(1,0),'mV':(.001,0)},'current':{'A':(1,0),'mA':(.001,0)},'hydrogen_concentration':{'%':(1,0),'ppm':(.0001,0)},'water_level':{'%':(1,0)},'vibration':{'mm/s':(1,0)},'power':{'kW':(1,0),'W':(.001,0)}}
 

@@ -36,8 +36,8 @@ export default function PlantEnvironment({simplified=false}:{simplified?:boolean
   <Beam position={[0,-.08,-6.1]} size={[17.5,.12,.16]} color='#62717b'/>
   {[-8.65,8.65].map(x=><Beam key={x} position={[x,-.08,-.7]} size={[.16,.12,10.9]} color='#62717b'/>)}
   {/* Pedestrian aisle and visual process zones, not an as-built floor plan. */}
-  <Beam position={[0,-.025,3.15]} size={[16.8,.025,.85]} color='#52796e'/>
-  {[2.68,3.63].map(z=><Beam key={z} position={[0,0,z]} size={[16.8,.018,.035]} color='#d4ad57'/>)}
+  <Beam position={[0,-.025,4.35]} size={[16.8,.025,.38]} color='#52796e'/>
+  {[4.13,4.55].map(z=><Beam key={z} position={[0,0,z]} size={[16.8,.018,.035]} color='#d4ad57'/>)}
   {Array.from({length:32},(_,i)=><Beam key={i} position={[-8+i*.52,.01,4.57]} size={[.25,.02,.1]} color={i%2?'#d9b657':'#142530'}/>)}
   {[-7.9,-5.3,-2.7,-.1,2.5,5.1,7.7].map(x=><group key={x}><Beam position={[x,.48,-5.87]} size={[.055,1,.055]} color='#efad28'/></group>)}
   {[.45,.95].map(y=><Beam key={y} position={[0,y,-5.87]} size={[16,.045,.045]} color='#efad28'/>)}

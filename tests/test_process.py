@@ -79,3 +79,28 @@ def test_heldout_calibration():
     assert fit().json()['asr_ohm_cm2']==result['asr_ohm_cm2']
     for row in rows:row['split']='train'
     assert fit().status_code==422
+
+@pytest.mark.parametrize("failed", [None,"PV-101","WG-101","BAT-101","P-103","FL-101","EC-101"])
+def test_hydrogen_loop_and_supply(failed):
+    p = Parameters(current_a=220, start_hour=12, demand_kg_h=0)
+    unit, batch = process.initial(p), research.batch()
+    unit['battery_kwh']=2.
+    result, params, _ = process.step(p,batch,unit,'equipment' if failed else 'none',failed,2)
+    assert result['pump_flow_kg_h']==pytest.approx(result['water_kg_h']+result['return_kg_h'])
+    assert abs(result['water_residual_kg'])<1e-9
+    assert result['plant_kw']==pytest.approx(result['pv_output_kw']+result['wind_output_kw']+
+        result['grid_kw']+result['battery_kw']-result['curtailed_kw'])
+    assert params.pv_kw==p.pv_kw and params.wind_kw==p.wind_kw
+    if failed in ('FL-101','P-103'):
+        assert result['phase']=='tripped'
+        assert result['hydrogen_kg_h']==result['return_kg_h']==0
+    elif failed=='PV-101':
+        assert result['pv_output_kw']==0
+    elif failed=='WG-101':
+        assert result['wind_output_kw']==0
+    elif failed=='BAT-101':
+        assert result['battery_kw']==0 and result['battery_kwh']==2.
+    elif failed=='EC-101':
+        assert not result['conductivity_online']
+    else:
+        assert result['hydrogen_kg_h']>0 and result['return_kg_h']>0

@@ -2,7 +2,7 @@ import {Droplets,Focus} from 'lucide-react';
 import {waterState} from './waterMath';
 import type {Frame} from './BatchBar';
 
-export type FeedControls={busy:boolean;change:(request:{action:'inlet';makeup_kg_h:number}|{action:'speed';speed:number})=>void};
+export type FeedControls={busy:boolean;phase?:string;mode?:(action:'standby'|'start')=>void;change:(request:{action:'rates';makeup_kg_h:number;demand_kg_h:number}|{action:'inlet';makeup_kg_h:number}|{action:'speed';speed:number})=>void};
 export default function Feedwater({frame,running,connected,controls,watch}:{frame:Frame;running:boolean;connected:boolean;controls?:FeedControls;watch:()=>void}){
  const {level,inlet,outlet,net,status}=waterState(frame);
  const known=Number.isFinite(frame.inlet_kg_h);

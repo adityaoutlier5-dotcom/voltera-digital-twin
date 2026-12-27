@@ -48,7 +48,7 @@ For an individual part, select it and choose **Isolate → 360° Tour**. Use **S
 - Thirteen navigation views covering overview, 3D twin, sensors, simulation, laboratory, diagnostics, maintenance, energy, economics, safety, history, reports, and configuration.
 - Interactive illustrative plant with orbit/pan/zoom, asset selection, process-flow animation and synthetic fault highlighting; GLB and self-contained glTF geometry import.
 - Polished industrial scene with reflective metal vessels, service walkways, railings, utility rack, control enclosure, animated fans, perspective/plan cameras, label visibility and automatic orbit controls. All geometry remains illustrative.
-- Equipment explorer with 18 selectable assets, water/hydrogen/oxygen/utility filters, component search, focus and isolation views, and equipment-specific explanations of model limitations. Pumps, compressor, heat exchanger, rectifier, instruments, valves and storage have distinct geometry.
+- Equipment explorer with 24 selectable assets, water/hydrogen/oxygen/utility filters, component search, focus and isolation views, and equipment-specific explanations of model limitations. Pumps, compressor, heat exchanger, rectifier, instruments, valves and storage have distinct geometry.
 - Documented Faraday/Nernst/kinetics model, mass and energy balances, lumped thermal evolution, current sweeps and scenario comparisons.
 - Pure Water/Hydrogen/Oxygen properties from CoolProp.
 - SQLite simulated telemetry history; WebSocket stream; CSV import/export; JSON report export.
@@ -83,3 +83,26 @@ Configuration/scenario edits are session-local; telemetry persists in `backend/v
 - [API guide](docs/API.md)
 
 Downloaded upstream review material under `docs/upstream-audit` is excluded from version control and is not part of the app distribution. Source licenses do not transfer merely because a repository is public.
+
+## Blender and hydrogen technology
+
+[Open the Blender guide](blender/README.md) or follow the [six-stage Chapter 4 walkthrough](docs/HYDROGEN_TECHNOLOGY.md).
+
+## Equipment audio on the website
+
+Choose **Start whole plant** above the 3D view to run or resume the current simulation and hear active equipment together. Existing inventory and fault settings are preserved. **Pause plant** freezes the simulation and equipment audio. **Solo** switches to the selected device. Readout cues play in solo mode only.
+
+Choose **Enable sound** to unlock the browser audio and alarm chimes. In the overview or digital twin, select equipment by clicking its model or choosing its tag. The panel above the 3D view shows the active sound, a device-only mute, volume and a short **Preview**. This preview uses a sample level and does not start the simulation or change the selected device's measurements.
+
+In solo mode only the selected machine plays. Motor speed, airflow, water and bubbling textures follow model signals. The valve plays a short cue on selection and position changes. The pressure, conductivity, detector and solar cues identify a selection. These are generated Web Audio effects, not site recordings or calibrated fault diagnostics. Alarm chimes have priority over equipment audio. Continuous playback stops when the simulation pauses, the connection drops or the tab becomes hidden. The Blender file remains a visual replay.
+
+## Watching water and hydrogen
+
+The overview and detailed twin show a three-stage strip. Select TK-101 for the water cutaway, EL-101 for the stack, or H₂-101 for gas storage. Use **Show plant** to return. **Flow** displays the transparent vessels and process routes.
+
+- **Water only** puts the simulated stack in standby and opens the inlet at 120 kg/h if closed. An existing inlet setting stays unchanged. Production falls as the current ramps down. The readout switches to Water only once production reaches zero and the tank is filling.
+- **Start H₂** brings current back up at the configured load. **Close water inlet** stops makeup while electrolysis can continue drawing from the existing water inventory.
+- The speed selector changes simulation time. At 1× the display follows two-second simulation snapshots. Water interpolates between reported levels without predicting future inventory. A full tank can admit replacement water without increasing its level.
+- Blue represents liquid water. Green and orange markers distinguish hydrogen and oxygen. The gas occupies the vessel, so marker density illustrates inventory rather than a liquid surface. The storage readout uses stored mass and the pressure model. The stack shows production rate and cumulative mass before delivery. Flow animation freezes or stops while paused or offline.
+
+These controls operate on the current simulation batch. The live display does not read a physical tank.
