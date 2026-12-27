@@ -8,7 +8,9 @@ import SensorBridge,{useBridge} from './SensorBridge';
 import {useEffect,useState} from 'react';
 import {Activity,Box,FlaskConical,BrainCircuit,Wrench,Zap,Coins,ShieldCheck,History,FileText,Settings2,LayoutDashboard,Radio,ArrowUpRight,Download,Pause,Play,ChevronRight,Layers,Check,AlertTriangle} from 'lucide-react';
 import {ResponsiveContainer,AreaChart,Area,CartesianGrid,XAxis,YAxis,Tooltip,LineChart,Line} from 'recharts';
-import Plant,{assets} from './Plant';
+import Plant from './PlantView';
+import Startup from './Startup';
+import {assets} from './plantCatalog';
 import {assetInFault} from './plantCatalog';
 import {Navigation,PlantTitle,Instruments,Inspector,Shortcuts,indicators} from './Operations';
 
@@ -37,8 +39,8 @@ export default function App(){
  const [palette,setPalette]=useState(false),[filter,search]=useState('');
  const s=status?.snapshot||{};const asset=assets.find(a=>a.id===selected)!;
  useEffect(()=>{let stopped=false;let socket:WebSocket;let retry:ReturnType<typeof setTimeout>;let watchdog:ReturnType<typeof setInterval>;let last=Date.now();
-  api('status').then(v=>{setStatus(v);setDraft(v.parameters);}).catch(e=>setError(e.message));api('history?limit=180').then(setHistory).catch(e=>setError(e.message));
-  const connect=()=>{socket=new WebSocket(streamUrl);socket.onmessage=e=>{last=Date.now();setConnection('STREAM CONNECTED');const v=JSON.parse(e.data);setStatus(v);if(v.snapshot)setHistory(rows=>rows.at(-1)?.timestamp===v.snapshot.timestamp?rows:[...rows.slice(-179),v.snapshot]);};socket.onerror=()=>setConnection('DISCONNECTED');socket.onclose=()=>{setConnection('DISCONNECTED');if(!stopped)retry=setTimeout(connect,3000);};};connect();watchdog=setInterval(()=>{if(Date.now()-last>7000)setConnection('STALE STREAM');},2000);
+  api('status').then(v=>{if(!stopped){setStatus(old=>old??v);setDraft(v.parameters);}}).catch(e=>{if(!stopped)setError(e.message)});api('history?limit=180').then(setHistory).catch(e=>setError(e.message));
+  const connect=()=>{socket=new WebSocket(streamUrl);socket.onmessage=e=>{if(stopped)return;last=Date.now();setConnection('STREAM CONNECTED');const v=JSON.parse(e.data);setStatus(v);setDraft(d=>Object.keys(d).length?d:v.parameters);if(v.snapshot)setHistory(rows=>rows.at(-1)?.timestamp===v.snapshot.timestamp?rows:[...rows.slice(-179),v.snapshot]);};socket.onerror=()=>{if(!stopped)setConnection('DISCONNECTED')};socket.onclose=()=>{if(stopped)return;setConnection('DISCONNECTED');retry=setTimeout(connect,3000);};};connect();watchdog=setInterval(()=>{if(Date.now()-last>7000)setConnection('STALE STREAM');},2000);
   return()=>{stopped=true;clearTimeout(retry);clearInterval(watchdog);socket?.close();};
  },[]);
  useEffect(()=>{if(page!==5&&page!==6)return;const load=()=>api('diagnostics').then(setDiagnostics).catch(e=>setError(e.message));void load();const timer=setInterval(load,5000);return()=>clearInterval(timer);},[page]);
@@ -101,7 +103,7 @@ export default function App(){
  <button disabled={busy||!status} onClick={()=>void control(!status?.running)}>{status?.running?<Pause size={15}/>:<Play size={15}/>}{status?.running?'Pause':'Resume'}<span>simulation</span></button>
  <a className="button primary" href={backend+'/api/report'} download><Download size={15}/>Export<span>report</span></a></PlantTitle>
  {error&&<div role="alert" className="message error">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}{notice&&<div role="status" className="message"><Check size={16}/>{notice}</div>}
- {!status?<div className="empty">Connecting to simulation…</div>:<>
+ {!status?(remote?<Startup/>:<div className="empty">Connecting to simulation…</div>):<>
  <Engineering status={status} page={page} setPage={setPage} history={history} selected={selected} select={setSelected} inspect={inspect} alarms={monitor.assets}
  apply={p=>void act(async()=>{await api('config',p,'PUT');setStatus(await api('status'));setDraft(p);setNotice('Simulation configuration updated.')})}
  operate={action=>void act(async()=>{setStatus(await api('operation',{action}))})}

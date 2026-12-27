@@ -4,6 +4,14 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="theme-color" content="#08131d"/>
+  <script>
+    // Begin the public demo handshake before the React bundle arrives.
+    if (location.origin === 'https://voltera-woad.vercel.app') {
+      window.volteraHandshake = fetch('https://voltera-7f0w.onrender.com/api/accounts/me', {
+        cache: 'no-store', signal: AbortSignal.timeout?.(12000)
+      }).catch(() => null);
+    }
+  </script>
   <title>VOLTERA · Hydrogen Intelligence</title>
 </head>
 <body>

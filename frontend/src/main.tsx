@@ -1,9 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App from './App';
+import Startup from './Startup';
+import {remote} from './endpoint';
 import './style.css';
 import './branding.css';
 import './twin.css';
 import './factory.css';
 import {Gate} from './Gate';
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Gate><App/></Gate></React.StrictMode>);
+const dashboard=import('./App');
+const App=React.lazy(()=>dashboard);
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Gate><React.Suspense fallback={remote?<Startup/>:<p>Loading dashboard…</p>}><App/></React.Suspense></Gate></React.StrictMode>);

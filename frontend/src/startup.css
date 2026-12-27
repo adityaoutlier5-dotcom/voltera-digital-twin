@@ -1,0 +1,6 @@
+.demo-start{max-width:920px;margin:0 auto;padding:clamp(24px,8vh,96px) 18px;color:#e8f5fa;font:15px/1.5 system-ui}
+.demo-start .demo-brand{font:bold 20px system-ui;letter-spacing:.18em;color:#b6e66d;margin-bottom:14px}
+.demo-start [role=status]{color:#88e6ec;font-size:13px}
+.demo-start h1{font-size:clamp(24px,5vw,38px);margin:28px 0 0}
+.demo-start p,.demo-start small{color:#acc3cc;margin:5px 0 18px}
+.demo-start .lp-controls{margin-bottom:24px}

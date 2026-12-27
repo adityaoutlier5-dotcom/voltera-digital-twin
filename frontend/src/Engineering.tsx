@@ -4,7 +4,7 @@ import {useContext,useEffect,useState,useRef} from 'react';
 import {ResponsiveContainer,LineChart,Line,XAxis,YAxis,Tooltip,CartesianGrid,Brush,ScatterChart,Scatter} from 'recharts';
 import {assets,serviceColors} from './plantCatalog';
 import Distributions from './Distributions';
-import Plant from './Plant';
+import Plant from './PlantView';
 import './engineering.css';
 
 type Row=Record<string,any>;
