@@ -2,8 +2,6 @@
 import math
 import random
 from typing import Literal
-import numpy as np
-from scipy.optimize import brentq
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 from .physics import Parameters, F, MH2, R, simulate
@@ -38,6 +36,7 @@ def run(p,seconds=0,trace=False):
     return r
 
 def annual(p,r):
+    from scipy.optimize import brentq
     # Instantaneous plant demand and output held constant over a synthetic day.
     load=r['plant_kw']
     soc=0
@@ -169,6 +168,7 @@ def grid(s):
         if not frontier or row['specific_kwh_kg']<frontier[-1]['specific_kwh_kg']:
             frontier.append(row)
     fields=['x','plant_kw','hydrogen_kg_h','efficiency_pct','specific_kwh_kg','lcoh','co2_kg_per_kg']
+    import numpy as np
     stats=[]
     for k in fields:
         a=np.array([r[k] for r in valid])
@@ -234,6 +234,7 @@ class Calibration(BaseModel):
 @router.post('/calibrate')
 def calibrate(body:Calibration):
     """Fit PEM ASR only. Never apply a candidate to the running plant."""
+    import numpy as np
     p=body.parameters
     if p.technology!='PEM':
         raise HTTPException(422,'Only PEM uses the fitted ASR parameter.')

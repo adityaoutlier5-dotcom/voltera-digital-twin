@@ -8,9 +8,8 @@ from fastapi.responses import FileResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
-from CoolProp.CoolProp import PropsSI
+from threading import Lock
 from .physics import Parameters, simulate, thermal_step
-from .diagnostics import Diagnostics
 from . import storage, process, research, accounts
 from .runtime import identity, release
 
@@ -21,7 +20,20 @@ RELEASE = release()
 STARTED = time.monotonic()
 # The starting demonstration refills. Explicit research batches retain the zero-feed default.
 parameters=Parameters(makeup_kg_h=120)
-diagnostics=Diagnostics()
+_diagnostics = None
+_diagnostics_lock = Lock()
+
+
+def get_diagnostics():
+    """Train only on first use in a sync endpoint, never on the event loop."""
+    global _diagnostics
+    with _diagnostics_lock:
+        if _diagnostics is None:
+            from .diagnostics import Diagnostics
+            _diagnostics = Diagnostics()
+        return _diagnostics
+
+
 state={'running':True,'fault':'none','snapshot':None,'ticks':0,'thermal_limit':False}
 external=[]
 session_history=[]
@@ -327,7 +339,9 @@ def reference():
     return FileResponse(path,headers={'Cache-Control':'no-store'})
 
 @app.get('/api/diagnostics')
-def ai(): return diagnostics.evaluate(state['snapshot'] or {},session_history)
+def ai():
+    model = get_diagnostics()
+    return model.evaluate(state['snapshot'] or {},session_history[-120:])
 
 class PropertyRequest(BaseModel):
     fluid: Literal['Water','Hydrogen','Oxygen']
@@ -336,6 +350,7 @@ class PropertyRequest(BaseModel):
 
 @app.post('/api/properties')
 def properties(p: PropertyRequest):
+    from CoolProp.CoolProp import PropsSI
     try:
         return {key:PropsSI(symbol,'T',p.temperature_c+273.15,'P',p.pressure_bar*1e5,p.fluid)
                 for key,symbol in [('density_kg_m3','D'),('enthalpy_j_kg','H'),('heat_capacity_j_kg_k','C')]}

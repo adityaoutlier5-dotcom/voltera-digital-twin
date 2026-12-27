@@ -71,11 +71,14 @@ def active_url():
 
 
 def release():
+    import os
     import subprocess
     import re
     commit = 'unknown'
     try:
-        if (ROOT/'.git').exists():
+        if os.getenv('RENDER_GIT_COMMIT'):
+            rev = os.environ['RENDER_GIT_COMMIT']
+        elif (ROOT/'.git').exists():
             rev = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,timeout=2,text=True)
         else:
             rev = (ROOT/'REVISION').read_text().strip()
